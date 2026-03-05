@@ -1,0 +1,2157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>가맹점 카드매출 STR 분석 시스템</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --bg: #0d1117;
+  --bg2: #161b22;
+  --bg3: #1c2128;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text2: #8b949e;
+  --text3: #6e7681;
+  --blue: #388bfd;
+  --blue2: #1f6feb;
+  --green: #3fb950;
+  --yellow: #d29922;
+  --orange: #db6d28;
+  --red: #f85149;
+  --purple: #bc8cff;
+  --cyan: #39d353;
+  --accent: #388bfd;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Noto Sans KR', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+a { color: var(--blue); text-decoration: none; }
+
+/* Layout */
+.app { display: flex; min-height: 100vh; }
+.sidebar {
+  width: 240px; min-height: 100vh; background: var(--bg2);
+  border-right: 1px solid var(--border); padding: 0;
+  position: fixed; top: 0; left: 0; bottom: 0; overflow-y: auto; z-index: 100;
+  display: flex; flex-direction: column;
+}
+.sidebar-logo {
+  padding: 20px 16px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-logo .logo-title {
+  font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.3;
+}
+.sidebar-logo .logo-sub {
+  font-size: 10px; color: var(--text3); margin-top: 2px;
+  font-family: 'IBM Plex Mono', monospace;
+}
+.sidebar-nav { padding: 8px 0; flex: 1; }
+.nav-section { padding: 8px 16px 4px; font-size: 10px; color: var(--text3); letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 16px; cursor: pointer; font-size: 13px; color: var(--text2);
+  border-left: 2px solid transparent; transition: all .15s;
+  user-select: none;
+}
+.nav-item:hover { background: var(--bg3); color: var(--text); }
+.nav-item.active { background: rgba(56,139,253,.1); color: var(--blue); border-left-color: var(--blue); }
+.nav-item svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .8; }
+.nav-item.active svg { opacity: 1; }
+.sidebar-footer {
+  padding: 12px 16px; border-top: 1px solid var(--border);
+  font-size: 10px; color: var(--text3); font-family: 'IBM Plex Mono', monospace;
+}
+
+.main { margin-left: 240px; flex: 1; min-height: 100vh; }
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  background: rgba(13,17,23,.95); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 24px; display: flex; align-items: center; justify-content: space-between;
+}
+.topbar-title { font-size: 14px; font-weight: 600; }
+.topbar-meta { font-size: 11px; color: var(--text3); font-family: 'IBM Plex Mono', monospace; }
+.content { padding: 24px; }
+
+/* Page visibility */
+.page { display: none; }
+.page.active { display: block; }
+
+/* Cards */
+.card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px;
+}
+.card-title { font-size: 12px; font-weight: 600; color: var(--text2); letter-spacing: .05em; margin-bottom: 12px; text-transform: uppercase; }
+
+/* KPI Grid */
+.kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+.kpi-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px; position: relative; overflow: hidden;
+}
+.kpi-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent-color, var(--blue));
+}
+.kpi-label { font-size: 11px; color: var(--text3); margin-bottom: 6px; font-weight: 500; }
+.kpi-value { font-size: 26px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; }
+.kpi-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+/* STR Banner */
+.str-banner {
+  border-radius: 8px; padding: 16px 20px; margin-bottom: 20px;
+  display: flex; align-items: center; gap: 14px;
+  border: 1px solid;
+}
+.str-banner.required {
+  background: rgba(248,81,73,.1); border-color: rgba(248,81,73,.4);
+}
+.str-banner.not-required {
+  background: rgba(63,185,80,.1); border-color: rgba(63,185,80,.4);
+}
+.str-banner-icon { font-size: 24px; flex-shrink: 0; }
+.str-banner-title { font-size: 15px; font-weight: 700; }
+.str-banner-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+/* Grid layouts */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.grid-col-2-1 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.chart-tab-bar { display:flex; gap:4px; margin-bottom:10px; }
+.chart-tab { padding:3px 10px; border-radius:4px; font-size:11px; font-weight:500; cursor:pointer; border:1px solid var(--border); background:transparent; color:var(--text3); transition:.15s; }
+.chart-tab.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+.chart-tab:hover:not(.active) { background:var(--bg3); color:var(--text); }
+.legend-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:4px; }
+.threshold-bar-wrap { display:flex; flex-direction:column; gap:10px; padding:8px 0; }
+.threshold-bar-item { display:flex; align-items:center; gap:8px; font-size:11px; }
+.threshold-bar-track { flex:1; height:12px; background:var(--bg3); border-radius:6px; overflow:hidden; position:relative; }
+.threshold-bar-fill { height:100%; border-radius:6px; transition:width .6s cubic-bezier(.4,0,.2,1); }
+.threshold-bar-label { width:56px; color:var(--text2); font-family:"IBM Plex Mono",monospace; font-size:10px; flex-shrink:0; }
+.threshold-bar-pct { width:42px; text-align:right; font-family:"IBM Plex Mono",monospace; font-size:10px; flex-shrink:0; }
+.threshold-line-marker { position:absolute; top:0; bottom:0; width:2px; background:#f85149; opacity:.9; }
+
+/* Score Gauge */
+.gauge-wrap { position: relative; width: 140px; height: 80px; margin: 8px auto; }
+.gauge-wrap canvas { display: block; }
+.gauge-center { text-align: center; margin-top: -10px; }
+.gauge-score { font-size: 28px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; }
+.gauge-grade { font-size: 11px; font-weight: 600; letter-spacing: .08em; margin-top: 2px; }
+
+/* Model Bars */
+.model-bar-item { margin-bottom: 10px; }
+.model-bar-header { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+.model-bar-header span:first-child { color: var(--text2); }
+.model-bar-header span:last-child { font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
+.model-bar-track { height: 4px; background: var(--border); border-radius: 2px; }
+.model-bar-fill { height: 4px; border-radius: 2px; transition: width .8s cubic-bezier(.4,0,.2,1); }
+
+/* Risk table */
+.risk-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.risk-table th {
+  text-align: left; padding: 8px 10px; color: var(--text3);
+  border-bottom: 1px solid var(--border); font-weight: 500; font-size: 11px;
+}
+.risk-table td { padding: 8px 10px; border-bottom: 1px solid rgba(48,54,61,.5); vertical-align: middle; }
+.risk-table tr:last-child td { border-bottom: none; }
+.risk-table tr:hover td { background: rgba(48,54,61,.3); }
+
+/* Badges */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 600;
+  letter-spacing: .04em;
+}
+.badge-critical { background: rgba(248,81,73,.15); color: #f85149; border: 1px solid rgba(248,81,73,.3); }
+.badge-high { background: rgba(219,109,40,.15); color: #db6d28; border: 1px solid rgba(219,109,40,.3); }
+.badge-medium { background: rgba(210,153,34,.15); color: #d29922; border: 1px solid rgba(210,153,34,.3); }
+.badge-low { background: rgba(63,185,80,.15); color: #3fb950; border: 1px solid rgba(63,185,80,.3); }
+.badge-str { background: rgba(248,81,73,.2); color: #f85149; border: 1px solid rgba(248,81,73,.4); }
+
+/* Checklist */
+.checklist-item {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px;
+  border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px;
+  transition: border-color .2s;
+}
+.checklist-item.triggered { border-color: rgba(248,81,73,.4); background: rgba(248,81,73,.03); }
+.checklist-item.passed { border-color: rgba(63,185,80,.3); background: rgba(63,185,80,.02); }
+.checklist-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+.checklist-content { flex: 1; }
+.checklist-title { font-size: 13px; font-weight: 600; }
+.checklist-desc { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.checklist-result { font-size: 11px; margin-top: 6px; padding: 4px 8px; border-radius: 4px; }
+.checklist-result.fail { background: rgba(248,81,73,.1); color: #f85149; }
+.checklist-result.pass { background: rgba(63,185,80,.1); color: #3fb950; }
+
+/* Stat cards */
+.stat-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.stat-item { flex: 1; min-width: 100px; background: var(--bg3); border-radius: 6px; padding: 10px 14px; }
+.stat-item-label { font-size: 10px; color: var(--text3); margin-bottom: 4px; }
+.stat-item-value { font-size: 16px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; }
+
+/* Report */
+.report-section { margin-bottom: 20px; }
+.report-section-title {
+  font-size: 13px; font-weight: 700; color: var(--blue);
+  border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 8px;
+}
+.report-section-num {
+  background: var(--blue2); color: white; width: 20px; height: 20px;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; flex-shrink: 0;
+}
+.report-text { font-size: 12px; line-height: 1.8; color: var(--text2); }
+.report-info-grid { display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; font-size: 12px; }
+.report-info-label { color: var(--text3); padding: 3px 0; }
+.report-info-value { color: var(--text); font-weight: 500; padding: 3px 0; }
+
+/* Finding items */
+.finding-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: 12px; padding: 6px 0; color: var(--text2);
+  border-bottom: 1px solid rgba(48,54,61,.4);
+}
+.finding-item:last-child { border-bottom: none; }
+.finding-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+
+/* Evidence tags */
+.evidence-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(56,139,253,.08); border: 1px solid rgba(56,139,253,.2);
+  border-radius: 4px; padding: 3px 8px; font-size: 11px; color: var(--blue);
+  margin: 2px;
+}
+
+/* Upload zone */
+.upload-zone {
+  border: 2px dashed var(--border); border-radius: 12px; padding: 48px;
+  text-align: center; cursor: pointer; transition: all .2s;
+  background: var(--bg2); margin-bottom: 20px;
+}
+.upload-zone:hover, .upload-zone.dragover {
+  border-color: var(--blue); background: rgba(56,139,253,.04);
+}
+.upload-icon { font-size: 40px; margin-bottom: 12px; }
+.upload-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.upload-sub { font-size: 12px; color: var(--text3); }
+.upload-btn {
+  margin-top: 16px; padding: 8px 20px; background: var(--blue2); color: white;
+  border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+.upload-btn:hover { background: var(--blue); }
+
+/* Action buttons */
+.btn {
+  padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  cursor: pointer; border: 1px solid; transition: all .15s;
+  font-family: 'Noto Sans KR', sans-serif; display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-primary { background: var(--blue2); color: white; border-color: var(--blue); }
+.btn-primary:hover { background: var(--blue); }
+.btn-default { background: transparent; color: var(--text2); border-color: var(--border); }
+.btn-default:hover { background: var(--bg3); color: var(--text); }
+.btn-danger { background: rgba(248,81,73,.1); color: #f85149; border-color: rgba(248,81,73,.3); }
+.btn-danger:hover { background: rgba(248,81,73,.2); }
+
+.btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+
+/* Mobile */
+.mobile-nav { display: none; }
+@media (max-width: 900px) {
+  .sidebar { width: 0; transform: translateX(-240px); transition: transform .25s; }
+  .sidebar.open { transform: translateX(0); width: 240px; }
+  .main { margin-left: 0; }
+  .mobile-nav {
+    display: flex; position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--bg2); border-top: 1px solid var(--border); z-index: 200;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mobile-nav-item {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    padding: 8px 4px; cursor: pointer; font-size: 9px; color: var(--text3);
+    gap: 3px; transition: color .15s;
+  }
+  .mobile-nav-item.active { color: var(--blue); }
+  .mobile-nav-item svg { width: 20px; height: 20px; }
+  .content { padding: 16px; padding-bottom: 72px; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .grid-2, .grid-3, .grid-col-2-1 { grid-template-columns: 1fr; }
+  .grid-3 > .card[style*="grid-column:span"] { grid-column: span 1; }
+  .topbar { padding: 10px 16px; }
+}
+@media (max-width: 480px) {
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+  .kpi-value { font-size: 20px; }
+}
+
+/* Canvas charts */
+canvas { display: block; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+/* Print */
+@media print {
+  .sidebar, .topbar, .mobile-nav, .btn-row { display: none !important; }
+  .main { margin-left: 0; }
+  .content { padding: 0; }
+  .page { display: block !important; }
+  body { background: white; color: black; }
+}
+
+/* Overlay */
+.sidebar-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5);
+  z-index: 99; backdrop-filter: blur(2px);
+}
+.sidebar-overlay.show { display: block; }
+
+/* Donut chart */
+.donut-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.donut-label { position: absolute; text-align: center; pointer-events: none; }
+
+/* Preview table */
+.preview-wrap { overflow-x: auto; margin-top: 16px; }
+.preview-table { width: 100%; border-collapse: collapse; font-size: 11px; white-space: nowrap; }
+.preview-table th { padding: 6px 10px; background: var(--bg3); border-bottom: 1px solid var(--border); color: var(--text3); text-align: left; }
+.preview-table td { padding: 6px 10px; border-bottom: 1px solid rgba(48,54,61,.4); }
+.preview-table tr:hover td { background: rgba(48,54,61,.3); }
+
+.highlight-cancel { color: var(--red); font-weight: 600; }
+.highlight-install { color: var(--yellow); font-weight: 600; }
+.highlight-md { color: var(--purple); }
+
+/* Anomaly indicator */
+.anomaly-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+
+/* Progress bar */
+.progress-bar { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+.progress-fill { height: 100%; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- Sidebar overlay -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<!-- Sidebar -->
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-title">🏦 STR 분석 시스템</div>
+    <div class="logo-sub">가맹점 카드매출 의심거래</div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section">분석</div>
+    <div class="nav-item active" onclick="showPage('dashboard')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 1h5v6H2V1zm7 0h5v4H9V1zM2 9h5v6H2V9zm7 3h5v3H9v-3zm0-4h5v2H9V8z"/></svg>
+      대시보드
+    </div>
+    <div class="nav-item" onclick="showPage('transactions')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h11A1.5 1.5 0 0 1 15 2.5v11A1.5 1.5 0 0 1 13.5 15h-11A1.5 1.5 0 0 1 1 13.5v-11zm1.5-.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-11a.5.5 0 0 0-.5-.5h-11zM4 4h8v1H4V4zm0 3h8v1H4V7zm0 3h6v1H4v-1z"/></svg>
+      거래 내역
+    </div>
+    <div class="nav-item" onclick="showPage('checklist')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M14.5 3h-13A1.5 1.5 0 0 0 0 4.5v7A1.5 1.5 0 0 0 1.5 13h13a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 14.5 3zM3 10l-2-2 1-1 1 1 3-3 1 1L3 10zm4-2.5h7v1H7v-1zM7 9h7v1H7V9z"/></svg>
+      AML 체크리스트
+    </div>
+    <div class="nav-item" onclick="showPage('statistics')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M0 0h1v16H0zm15 5v6H1V5h14zm-1 1H2v4h12V6z"/></svg>
+      통계 분석
+    </div>
+    <div class="nav-section">데이터</div>
+    <div class="nav-item" onclick="downloadTemplate()">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg>
+      양식 다운로드
+    </div>
+    <div class="nav-item" onclick="showPage('upload')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z"/></svg>
+      데이터 업로드
+    </div>
+    <div class="nav-section">보고</div>
+    <div class="nav-item" onclick="showPage('report')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h3zm-3-1A1.5 1.5 0 0 0 5 1.5H3.5A1.5 1.5 0 0 0 2 3v12a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 14 15V3a1.5 1.5 0 0 0-1.5-1.5H11A1.5 1.5 0 0 0 9.5 0h-3zM11 2v1H5V2H3.5a.5.5 0 0 0-.5.5v12a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V2.5a.5.5 0 0 0-.5-.5H11z"/></svg>
+      의심거래 보고서
+    </div>
+    <div class="nav-item" onclick="exportExcel()">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg>
+      결과 내보내기
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    분석일: <span id="sidebarDate"></span><br>
+    총 거래건수: <strong style="color:var(--text)">200건</strong>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button onclick="toggleSidebar()" style="background:none;border:none;color:var(--text2);cursor:pointer;padding:4px;display:none;align-items:center;" id="mobileMenuBtn">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2.5h14v1H1v-1zm0 5h14v1H1v-1zm0 5h14v1H1v-1z"/></svg>
+      </button>
+      <span class="topbar-title" id="topbarTitle">대시보드</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span class="topbar-meta" id="topbarMeta"></span>
+      <button class="btn btn-primary" onclick="runAnalysis()">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M11.596 8.697l-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/></svg>
+        분석 실행
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- UPLOAD PAGE -->
+    <div class="page" id="page-upload">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">📁 데이터 업로드</div>
+        <div class="upload-zone" id="uploadZone"
+          onclick="document.getElementById('fileInput').click()"
+          ondragover="handleDragOver(event)"
+          ondragleave="document.getElementById('uploadZone').classList.remove('dragover')"
+          ondrop="handleDrop(event)">
+          <div class="upload-icon">📊</div>
+          <div class="upload-title">Excel 파일을 끌어다 놓거나 클릭하세요</div>
+          <div class="upload-sub">가맹점 카드매출 STR 표준 양식 (.xlsx / .xls) · 최대 10MB</div>
+          <button class="upload-btn" onclick="event.stopPropagation();document.getElementById('fileInput').click()">
+            📂 파일 선택
+          </button>
+          <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" onchange="handleFileSelect(event)" />
+        </div>
+        <div id="uploadStatus" style="display:none;padding:12px;border-radius:6px;font-size:13px;margin-top:10px;"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">📋 21개 컬럼 입력 양식 안내</div>
+          <div style="overflow-x:auto;">
+            <table class="risk-table" style="font-size:11px;">
+              <thead><tr><th>#</th><th>컬럼명</th><th>형식</th><th>예시</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>사업자등록번호</td><td>텍스트</td><td>1234567890</td></tr>
+                <tr><td>2</td><td>상호명</td><td>텍스트</td><td>(주)스타벅스코리아</td></tr>
+                <tr><td>3</td><td>가맹점명</td><td>텍스트</td><td>강남역점</td></tr>
+                <tr><td>4</td><td>승인일자</td><td>YYYY-MM-DD</td><td>2024-11-20</td></tr>
+                <tr><td>5</td><td>총결제금액</td><td>숫자(원)</td><td>500000</td></tr>
+                <tr><td>6</td><td>총취소금액</td><td>숫자(원)</td><td>150000</td></tr>
+                <tr><td>7</td><td>취소일시</td><td>YYYY-MM-DD HH:MM</td><td>2024-11-21 10:00</td></tr>
+                <tr><td>8</td><td>승인번호</td><td>텍스트</td><td>A12345678</td></tr>
+                <tr><td>9</td><td>카드번호</td><td>텍스트</td><td>****-****-****-9999</td></tr>
+                <tr><td>10</td><td>개인법인</td><td>개인/법인</td><td>법인</td></tr>
+                <tr><td>11</td><td>발급사</td><td>텍스트</td><td>신한카드</td></tr>
+                <tr><td>12</td><td>매입사</td><td>텍스트</td><td>KCP</td></tr>
+                <tr><td>13</td><td>거래번호</td><td>텍스트</td><td>TX100000001</td></tr>
+                <tr><td>14</td><td>상품명</td><td>텍스트</td><td>상품권(5만원권)</td></tr>
+                <tr><td>15</td><td>할부개월</td><td>숫자</td><td>12</td></tr>
+                <tr><td>16</td><td>할부구분</td><td>텍스트</td><td>무이자</td></tr>
+                <tr><td>17</td><td>카드구분</td><td>신용/체크</td><td>신용</td></tr>
+                <tr><td>18</td><td>승인VAN</td><td>텍스트</td><td>KICC</td></tr>
+                <tr><td>19</td><td>중분류</td><td>텍스트</td><td>식음료기타</td></tr>
+                <tr><td>20</td><td>소분류</td><td>텍스트</td><td>커피전문점</td></tr>
+                <tr><td>21</td><td>서비스구분</td><td>텍스트</td><td>일반</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">⬇️ 표준 양식 다운로드</div>
+          <p style="font-size:12px;color:var(--text2);line-height:1.8;margin-bottom:16px;">
+            21개 컬럼 포함 표준 엑셀 양식을 다운로드하세요.<br>
+            헤더행(1행) · 설명행(2행) · 샘플행(3행) 포함
+          </p>
+          <button class="btn btn-primary" onclick="downloadTemplate()" style="width:100%;justify-content:center;margin-bottom:12px;">
+            📥 표준 양식 다운로드 (.xlsx)
+          </button>
+          <div style="background:var(--bg3);border-radius:6px;padding:12px;font-size:11px;color:var(--text3);line-height:1.8;">
+            <strong style="color:var(--text2);">📌 작성 유의사항</strong><br>
+            · 1행(헤더)은 수정하지 마세요<br>
+            · 승인일자: YYYY-MM-DD 형식 필수<br>
+            · 취소 없는 건의 취소금액은 0 입력<br>
+            · 금액: 숫자만 입력 (콤마, '원' 제외)<br>
+            · 취소일시: 취소 없으면 빈칸
+          </div>
+          <div style="margin-top:12px;padding:10px 12px;background:rgba(56,139,253,.08);border:1px solid rgba(56,139,253,.2);border-radius:6px;">
+            <div style="font-size:11px;color:var(--blue);font-weight:600;margin-bottom:4px;">💡 내장 샘플로 먼저 테스트</div>
+            <div style="font-size:11px;color:var(--text3);margin-bottom:8px;">업로드 없이 200건 샘플 데이터로 바로 분석 가능합니다.</div>
+            <button class="btn btn-default" onclick="window._analysisData=null;showPage('dashboard');runAnalysis();" style="width:100%;justify-content:center;font-size:11px;">
+              🔬 샘플 데이터로 분석 시작
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DASHBOARD PAGE -->
+    <div class="page active" id="page-dashboard">
+      <div id="strBanner" style="display:none;margin-bottom:20px;"></div>
+
+      <div class="kpi-grid" id="kpiGrid">
+        <!-- populated by JS -->
+      </div>
+
+      <div class="grid-col-2-1">
+        <div class="card">
+          <div class="card-title">📊 모델별 위험 점수</div>
+          <div id="modelBars"></div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <div class="card-title" style="text-align:center;">종합 위험도</div>
+          <canvas id="gaugeCanvas" width="200" height="120"></canvas>
+          <div class="gauge-center">
+            <div class="gauge-score" id="gaugeScore">-</div>
+            <div class="gauge-grade" id="gaugeGrade">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">⚠️ 주요 위험 요소</div>
+          <div id="riskFactors"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">📈 가맹점 현황</div>
+          <div id="merchantSummary"></div>
+          <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+            <button class="btn btn-default" onclick="showPage('statistics')" style="width:100%;justify-content:center;font-size:11px;">
+              📊 상세 통계 차트 보기 →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TRANSACTIONS PAGE -->
+    <div class="page" id="page-transactions">
+      <div class="btn-row">
+        <select id="txFilter" onchange="filterTransactions()" style="padding:6px 10px;background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:6px;font-size:12px;font-family:'Noto Sans KR',sans-serif;">
+          <option value="all">전체 거래</option>
+          <option value="cancel">취소 건</option>
+          <option value="install">할부 거래</option>
+          <option value="abnormal">이상 취소(취소>결제)</option>
+          <option value="nightcancel">야간 취소</option>
+          <option value="md">MD상품</option>
+        </select>
+        <span id="txCount" style="font-size:12px;color:var(--text3);"></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="risk-table" id="txTable">
+          <thead>
+            <tr>
+              <th>거래번호</th>
+              <th>승인일자</th>
+              <th>가맹점명</th>
+              <th>상품명</th>
+              <th>결제금액</th>
+              <th>취소금액</th>
+              <th>취소일시</th>
+              <th>카드구분</th>
+              <th>할부</th>
+              <th>발급사</th>
+              <th>구분</th>
+              <th>이상여부</th>
+            </tr>
+          </thead>
+          <tbody id="txBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- CHECKLIST PAGE -->
+    <div class="page" id="page-checklist">
+      <div id="checklistSummary" style="margin-bottom:16px;"></div>
+      <div id="checklistItems"></div>
+    </div>
+
+    <!-- STATISTICS PAGE -->
+    <div class="page" id="page-statistics">
+
+      <!-- ① 핵심 지표 요약 바 -->
+      <div class="stat-row" id="statSummary"></div>
+
+      <!-- ② STR 위험 레이더 + 취소율 도넛 -->
+      <div class="grid-3" style="margin-bottom:16px;">
+        <div class="card" style="grid-column:span 1;">
+          <div class="card-title">🎯 5모델 위험 레이더</div>
+          <div style="display:flex;justify-content:center;align-items:center;height:200px;">
+            <canvas id="radarChart" width="220" height="200"></canvas>
+          </div>
+        </div>
+        <div class="card" style="grid-column:span 1;">
+          <div class="card-title">🍩 취소 유형 도넛</div>
+          <div style="display:flex;justify-content:center;align-items:center;height:200px;">
+            <canvas id="donutChart" width="200" height="200"></canvas>
+          </div>
+          <div id="donutLegend" style="font-size:10px;margin-top:4px;"></div>
+        </div>
+        <div class="card" style="grid-column:span 1;">
+          <div class="card-title">📊 STR 임계값 비교</div>
+          <canvas id="thresholdChart" width="300" height="200"></canvas>
+        </div>
+      </div>
+
+      <!-- ③ 결제금액 분포 히스토그램 + 발급사 집중도 -->
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title">💰 결제금액 분포 히스토그램</div>
+          <canvas id="histChart" width="400" height="220"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">🏦 발급사별 거래 집중도</div>
+          <canvas id="issuerChart" width="400" height="220"></canvas>
+        </div>
+      </div>
+
+      <!-- ④ 월별 추이 + 시간대 히트맵 -->
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title">📅 월별 결제·취소 추이</div>
+          <canvas id="monthChart" width="400" height="200"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">🕒 취소 시간대 히트맵</div>
+          <canvas id="hourChart" width="400" height="200"></canvas>
+        </div>
+      </div>
+
+      <!-- ⑤ 상품군 취소율 + 가맹점별 취소율 -->
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title">🛍️ 상품군별 취소율 비교</div>
+          <canvas id="productChart" width="400" height="200"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">🏪 가맹점별 취소 현황</div>
+          <canvas id="branchChart" width="400" height="200"></canvas>
+        </div>
+      </div>
+
+      <!-- ⑥ 할부 분포 누적 막대 + 카드유형 분포 -->
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title">💳 할부 개월수 분포</div>
+          <canvas id="installChart" width="400" height="180"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">🃏 카드 유형 분포 (신용·체크·법인)</div>
+          <canvas id="cardTypeChart" width="400" height="180"></canvas>
+        </div>
+      </div>
+
+      <!-- ⑦ 취소금액 vs 결제금액 산점도 + 이상취소 상세 -->
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title">🔵 결제금액 vs 취소금액 산점도</div>
+          <canvas id="scatterChart" width="400" height="220"></canvas>
+          <div style="font-size:10px;color:var(--text3);margin-top:4px;text-align:center;">● 정상취소 &nbsp; <span style="color:#f85149;">●</span> 이상취소(취소>결제) &nbsp; <span style="color:#d29922;">●</span> 야간취소</div>
+        </div>
+        <div class="card">
+          <div class="card-title">🔴 이상 취소 상세 (취소금액 &gt; 결제금액)</div>
+          <div id="abnormalList" style="max-height:280px;overflow-y:auto;"></div>
+        </div>
+      </div>
+
+      <!-- ⑧ 취소 간격 분포 + 서비스구분 분포 -->
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title">⏱️ 승인→취소 경과일 분포</div>
+          <canvas id="cancelGapChart" width="400" height="180"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">🏷️ 서비스 구분 분포</div>
+          <canvas id="serviceChart" width="400" height="180"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- REPORT PAGE -->
+    <div class="page" id="page-report">
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="window.print()">🖨️ 인쇄</button>
+        <button class="btn btn-default" onclick="copyReport()">📋 텍스트 복사</button>
+      </div>
+      <div id="reportContent"></div>
+    </div>
+
+  </div><!-- end content -->
+</div><!-- end main -->
+
+<!-- Mobile Nav -->
+<nav class="mobile-nav" id="mobileNav">
+  <div class="mobile-nav-item active" onclick="showPage('dashboard')">
+    <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 1h5v6H2V1zm7 0h5v4H9V1zM2 9h5v6H2V9zm7 3h5v3H9v-3zm0-4h5v2H9V8z"/></svg>
+    대시보드
+  </div>
+  <div class="mobile-nav-item" onclick="showPage('transactions')">
+    <svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h11A1.5 1.5 0 0 1 15 2.5v11A1.5 1.5 0 0 1 13.5 15h-11A1.5 1.5 0 0 1 1 13.5v-11zm1.5-.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-11a.5.5 0 0 0-.5-.5h-11zM4 4h8v1H4V4zm0 3h8v1H4V7zm0 3h6v1H4v-1z"/></svg>
+    거래내역
+  </div>
+  <div class="mobile-nav-item" onclick="showPage('checklist')">
+    <svg viewBox="0 0 16 16" fill="currentColor"><path d="M14.5 3h-13A1.5 1.5 0 0 0 0 4.5v7A1.5 1.5 0 0 0 1.5 13h13a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 14.5 3zM3 10l-2-2 1-1 1 1 3-3 1 1L3 10z"/></svg>
+    체크리스트
+  </div>
+  <div class="mobile-nav-item" onclick="showPage('statistics')">
+    <svg viewBox="0 0 16 16" fill="currentColor"><path d="M0 0h1v16H0zm15 5v6H1V5h14z"/></svg>
+    통계
+  </div>
+  <div class="mobile-nav-item" onclick="showPage('report')">
+    <svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.5 1h-3a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-1a.5.5 0 0 0-.5-.5z"/></svg>
+    보고서
+  </div>
+  <div class="mobile-nav-item" onclick="showPage('upload')">
+    <svg viewBox="0 0 16 16" fill="currentColor"><path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z"/><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/></svg>
+    업로드
+  </div>
+</nav>
+
+<script>
+// ============================================================
+// EMBEDDED ACTUAL DATA (200건)
+// ============================================================
+const EMBEDDED_DATA = [{"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-03-13", "총결제금액": 42400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A60987442", "카드번호": "513668883377800", "개인법인": "개인", "발급사": "신한카드", "매입사": "JTNet", "거래번호": "TX760555221", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-12-25", "총결제금액": 9600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A96320155", "카드번호": "376220977112030", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "NHN KCP", "거래번호": "TX281980870", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-10-08", "총결제금액": 35600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A28083974", "카드번호": "513155710862914", "개인법인": "개인", "발급사": "현대카드", "매입사": "이니시스", "거래번호": "TX823728171", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-03-01", "총결제금액": 16400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A33318904", "카드번호": "514684250992964", "개인법인": "개인", "발급사": "씨티카드", "매입사": "토스페이먼츠", "거래번호": "TX138720348", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-08-22", "총결제금액": 11200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A47888820", "카드번호": "511342559296256", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "KICC", "거래번호": "TX486267885", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-03-10", "총결제금액": 40900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A48323322", "카드번호": "379978972821277", "개인법인": "개인", "발급사": "현대카드", "매입사": "JTNet", "거래번호": "TX356899846", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-02-02", "총결제금액": 25600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A55520201", "카드번호": "378696345702711", "개인법인": "개인", "발급사": "우리카드", "매입사": "이니시스", "거래번호": "TX803321425", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-12-04", "총결제금액": 31200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A30896797", "카드번호": "378352199928840", "개인법인": "개인", "발급사": "씨티카드", "매입사": "다날", "거래번호": "TX100308454", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-03-13", "총결제금액": 39100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A41079846", "카드번호": "418799837054665", "개인법인": "개인", "발급사": "롯데카드", "매입사": "다날", "거래번호": "TX269055029", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-06-10", "총결제금액": 24800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A52194159", "카드번호": "379120859208934", "개인법인": "개인", "발급사": "현대카드", "매입사": "다날", "거래번호": "TX193246752", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-08-31", "총결제금액": 31700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A43328859", "카드번호": "410091253396557", "개인법인": "개인", "발급사": "롯데카드", "매입사": "토스페이먼츠", "거래번호": "TX396284956", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-10-12", "총결제금액": 3400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A94087145", "카드번호": "516869262423939", "개인법인": "개인", "발급사": "하나카드", "매입사": "NHN KCP", "거래번호": "TX937167377", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-11-16", "총결제금액": 8700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A30075036", "카드번호": "373311846650721", "개인법인": "개인", "발급사": "신한카드", "매입사": "나이스정보통신", "거래번호": "TX528888661", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-05-12", "총결제금액": 6800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A41009452", "카드번호": "372855827752995", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KICC", "거래번호": "TX479167941", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-08-07", "총결제금액": 38300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A20359129", "카드번호": "411813750214104", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KCP", "거래번호": "TX819044151", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-07-06", "총결제금액": 10600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A74830300", "카드번호": "515159078549044", "개인법인": "개인", "발급사": "현대카드", "매입사": "토스페이먼츠", "거래번호": "TX524281692", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-05-15", "총결제금액": 30900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A80465583", "카드번호": "371748311657352", "개인법인": "개인", "발급사": "삼성카드", "매입사": "KCP", "거래번호": "TX535349662", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2026-01-10", "총결제금액": 4800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A99699989", "카드번호": "376078677242344", "개인법인": "개인", "발급사": "신한카드", "매입사": "나이스정보통신", "거래번호": "TX729298787", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "이니시스", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-08-07", "총결제금액": 21900.0, "총취소금액": 29500.0, "취소일시": "2025-08-22 08:46:00", "승인번호": "A83070585", "카드번호": "413329640047310", "개인법인": "개인", "발급사": "신한카드", "매입사": "NHN KCP", "거래번호": "TX315081636", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-08-13", "총결제금액": 32800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A59092160", "카드번호": "375648949023151", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "NHN KCP", "거래번호": "TX655921993", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-04-29", "총결제금액": 31200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A24380847", "카드번호": "512183758898660", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "나이스정보통신", "거래번호": "TX116499677", "상품명": "머그컵", "할부개월": 6, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-09-05", "총결제금액": 10500.0, "총취소금액": 10500.0, "취소일시": "2024-09-23 16:38:00", "승인번호": "A51068214", "카드번호": "378217330854160", "개인법인": "개인", "발급사": "우리카드", "매입사": "나이스정보통신", "거래번호": "TX891267770", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-04-29", "총결제금액": 25000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A58668783", "카드번호": "375341339581700", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KG이니시스", "거래번호": "TX855508288", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "JTNet", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-02-20", "총결제금액": 9500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A57945817", "카드번호": "516442714264603", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KCP", "거래번호": "TX173677125", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-07-13", "총결제금액": 5100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A80939053", "카드번호": "370297721441525", "개인법인": "개인", "발급사": "삼성카드", "매입사": "NHN KCP", "거래번호": "TX196814848", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-04-06", "총결제금액": 18700.0, "총취소금액": 33400.0, "취소일시": "2024-04-15 03:53:00", "승인번호": "A29553585", "카드번호": "378080098557410", "개인법인": "법인", "발급사": "롯데카드", "매입사": "나이스정보통신", "거래번호": "TX690120616", "상품명": "아메리카노", "할부개월": 3, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-04-09", "총결제금액": 21600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A51329612", "카드번호": "511946341440872", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "KCP", "거래번호": "TX405472873", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-11-05", "총결제금액": 43700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A55507920", "카드번호": "410651739611211", "개인법인": "개인", "발급사": "하나카드", "매입사": "나이스정보통신", "거래번호": "TX879685499", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-03-17", "총결제금액": 5000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A99160218", "카드번호": "370964556869393", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "스마트로", "거래번호": "TX990953173", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-12-28", "총결제금액": 21300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A46550845", "카드번호": "510432053408088", "개인법인": "개인", "발급사": "우리카드", "매입사": "나이스정보통신", "거래번호": "TX700343937", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-03-09", "총결제금액": 13700.0, "총취소금액": 24800.0, "취소일시": "2025-03-15 09:14:00", "승인번호": "A77061186", "카드번호": "375359709516594", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KG이니시스", "거래번호": "TX725918919", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "이니시스", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-02-24", "총결제금액": 37900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A35405014", "카드번호": "519060795639376", "개인법인": "개인", "발급사": "현대카드", "매입사": "KICC", "거래번호": "TX473764425", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-04-23", "총결제금액": 15700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A93089925", "카드번호": "417600627698351", "개인법인": "개인", "발급사": "현대카드", "매입사": "NHN KCP", "거래번호": "TX473098534", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2026-01-16", "총결제금액": 37100.0, "총취소금액": 41000.0, "취소일시": "2026-01-27 05:19:00", "승인번호": "A50173413", "카드번호": "513661705631799", "개인법인": "법인", "발급사": "현대카드", "매입사": "NHN KCP", "거래번호": "TX975652436", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KCP", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-02-25", "총결제금액": 8200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A39997018", "카드번호": "370650393719127", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "KCP", "거래번호": "TX396898040", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-11-20", "총결제금액": 21100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A55652586", "카드번호": "377880371318781", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "스마트로", "거래번호": "TX342982954", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-10-31", "총결제금액": 42900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A39090631", "카드번호": "510379677229791", "개인법인": "개인", "발급사": "롯데카드", "매입사": "이니시스", "거래번호": "TX751077748", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "스마트로", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-10-23", "총결제금액": 31600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A29584466", "카드번호": "379942359881268", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "토스페이먼츠", "거래번호": "TX308869838", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-04-10", "총결제금액": 23800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A28004482", "카드번호": "379751014580988", "개인법인": "개인", "발급사": "삼성카드", "매입사": "다날", "거래번호": "TX588293766", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-03-03", "총결제금액": 34700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A42269779", "카드번호": "414333023073109", "개인법인": "개인", "발급사": "현대카드", "매입사": "NHN KCP", "거래번호": "TX533744956", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-02-16", "총결제금액": 41300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A61286958", "카드번호": "516174002857512", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "다날", "거래번호": "TX717301394", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2026-01-15", "총결제금액": 10900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A99865458", "카드번호": "511266084565720", "개인법인": "개인", "발급사": "신한카드", "매입사": "다날", "거래번호": "TX104994458", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-12-13", "총결제금액": 15100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A96397676", "카드번호": "512460905595346", "개인법인": "개인", "발급사": "씨티카드", "매입사": "나이스정보통신", "거래번호": "TX380362052", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-04-21", "총결제금액": 11300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A58736657", "카드번호": "512073767730581", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "토스페이먼츠", "거래번호": "TX287942172", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-09-11", "총결제금액": 43900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A78942178", "카드번호": "374668074201095", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KICC", "거래번호": "TX537157475", "상품명": "원두", "할부개월": 6, "할부구분": "부분할부", "카드구분": "체크", "승인VAN": "KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-07-15", "총결제금액": 44500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A36690465", "카드번호": "374062806274449", "개인법인": "개인", "발급사": "삼성카드", "매입사": "NHN KCP", "거래번호": "TX643569021", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-07-13", "총결제금액": 12000.0, "총취소금액": 12000.0, "취소일시": "2024-07-13 22:34:00", "승인번호": "A82907576", "카드번호": "519449587068530", "개인법인": "개인", "발급사": "롯데카드", "매입사": "나이스정보통신", "거래번호": "TX214315878", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-07-03", "총결제금액": 24100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A60814428", "카드번호": "372471447964670", "개인법인": "법인", "발급사": "삼성카드", "매입사": "NHN KCP", "거래번호": "TX699825163", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-04-04", "총결제금액": 4200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A74023778", "카드번호": "376386916700733", "개인법인": "개인", "발급사": "롯데카드", "매입사": "나이스정보통신", "거래번호": "TX177723844", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-05-23", "총결제금액": 12100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A56540265", "카드번호": "370143401332901", "개인법인": "개인", "발급사": "삼성카드", "매입사": "NHN KCP", "거래번호": "TX640273782", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-03-08", "총결제금액": 40700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A87172238", "카드번호": "373522492941848", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "KG이니시스", "거래번호": "TX415950492", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-07-06", "총결제금액": 20000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A92475098", "카드번호": "519899675221771", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "스마트로", "거래번호": "TX465035599", "상품명": "MD상품", "할부개월": 3, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-10-12", "총결제금액": 43000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A86276072", "카드번호": "515121705385603", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "나이스정보통신", "거래번호": "TX225637455", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "JTNet", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-04-18", "총결제금액": 24000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A78755000", "카드번호": "377578096463876", "개인법인": "개인", "발급사": "하나카드", "매입사": "JTNet", "거래번호": "TX962152669", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-09-12", "총결제금액": 44000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A30796722", "카드번호": "417158853192952", "개인법인": "개인", "발급사": "하나카드", "매입사": "다날", "거래번호": "TX651137378", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-03-18", "총결제금액": 37200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A25350023", "카드번호": "412651355191676", "개인법인": "개인", "발급사": "현대카드", "매입사": "NHN KCP", "거래번호": "TX376696166", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-03-29", "총결제금액": 40600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A77985905", "카드번호": "370809722560856", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "NHN KCP", "거래번호": "TX677569362", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-07-17", "총결제금액": 44500.0, "총취소금액": 44500.0, "취소일시": "2025-07-21 08:02:00", "승인번호": "A63261270", "카드번호": "514862004426377", "개인법인": "개인", "발급사": "삼성카드", "매입사": "이니시스", "거래번호": "TX973110318", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-04-10", "총결제금액": 15700.0, "총취소금액": 15700.0, "취소일시": "2024-04-11 17:18:00", "승인번호": "A53603811", "카드번호": "519135342202362", "개인법인": "개인", "발급사": "롯데카드", "매입사": "토스페이먼츠", "거래번호": "TX951895231", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-02-21", "총결제금액": 16600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A23471527", "카드번호": "418971194840342", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "KICC", "거래번호": "TX717287602", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-10-29", "총결제금액": 11100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A32257687", "카드번호": "373048645848773", "개인법인": "개인", "발급사": "삼성카드", "매입사": "KICC", "거래번호": "TX368587379", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-07-07", "총결제금액": 43300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A50725714", "카드번호": "510532345866103", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "나이스정보통신", "거래번호": "TX845382835", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-01-16", "총결제금액": 38900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A97201917", "카드번호": "515316400785181", "개인법인": "개인", "발급사": "하나카드", "매입사": "이니시스", "거래번호": "TX575419205", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-04-05", "총결제금액": 8500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A98802305", "카드번호": "373368555454031", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KCP", "거래번호": "TX504886868", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-08-30", "총결제금액": 22500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A22784407", "카드번호": "515776049775751", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "토스페이먼츠", "거래번호": "TX704697685", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-06-19", "총결제금액": 4900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A56173157", "카드번호": "377738257144425", "개인법인": "개인", "발급사": "하나카드", "매입사": "KG이니시스", "거래번호": "TX619293644", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-02-20", "총결제금액": 27000.0, "총취소금액": 27000.0, "취소일시": "2025-03-14 04:40:00", "승인번호": "A97342561", "카드번호": "379870123653193", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "KG이니시스", "거래번호": "TX926745981", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-05-12", "총결제금액": 14300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A25399803", "카드번호": "516868249229977", "개인법인": "개인", "발급사": "롯데카드", "매입사": "KICC", "거래번호": "TX361212671", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-05-07", "총결제금액": 13200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A43513701", "카드번호": "377339721639898", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "나이스정보통신", "거래번호": "TX913330750", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-08-06", "총결제금액": 44800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A83149551", "카드번호": "510909672825217", "개인법인": "개인", "발급사": "현대카드", "매입사": "NHN KCP", "거래번호": "TX464707961", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-02-14", "총결제금액": 26500.0, "총취소금액": 27900.0, "취소일시": "2025-03-13 15:06:00", "승인번호": "A89654147", "카드번호": "412656047170594", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "이니시스", "거래번호": "TX932792876", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-03-01", "총결제금액": 20900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A79355025", "카드번호": "514193690557991", "개인법인": "법인", "발급사": "BC바로카드", "매입사": "나이스정보통신", "거래번호": "TX592684748", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-06-17", "총결제금액": 18600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A57333543", "카드번호": "419087178202693", "개인법인": "개인", "발급사": "하나카드", "매입사": "다날", "거래번호": "TX831856709", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-01-23", "총결제금액": 45000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A44359060", "카드번호": "519549841114217", "개인법인": "개인", "발급사": "하나카드", "매입사": "NHN KCP", "거래번호": "TX594694805", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-01-03", "총결제금액": 43700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A98561612", "카드번호": "515718885061132", "개인법인": "개인", "발급사": "우리카드", "매입사": "NHN KCP", "거래번호": "TX730100172", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-02-03", "총결제금액": 14600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A78503492", "카드번호": "513423552326416", "개인법인": "개인", "발급사": "현대카드", "매입사": "KCP", "거래번호": "TX129367590", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-09-28", "총결제금액": 14400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A85998319", "카드번호": "377669329449379", "개인법인": "개인", "발급사": "신한카드", "매입사": "KG이니시스", "거래번호": "TX617511527", "상품명": "머그컵", "할부개월": 3, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-04-10", "총결제금액": 4200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A32246348", "카드번호": "378876575539189", "개인법인": "개인", "발급사": "하나카드", "매입사": "KG이니시스", "거래번호": "TX224842139", "상품명": "카페라떼", "할부개월": 6, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-10-19", "총결제금액": 36700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A83083727", "카드번호": "415135125058454", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "이니시스", "거래번호": "TX376831869", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-03-09", "총결제금액": 12800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A66702542", "카드번호": "415630202047508", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "이니시스", "거래번호": "TX172535838", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-12-14", "총결제금액": 23400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A74807553", "카드번호": "510477964938936", "개인법인": "개인", "발급사": "우리카드", "매입사": "다날", "거래번호": "TX510892271", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2026-01-18", "총결제금액": 19800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A64735895", "카드번호": "378181931987947", "개인법인": "개인", "발급사": "롯데카드", "매입사": "나이스정보통신", "거래번호": "TX780389168", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-07-23", "총결제금액": 17200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A63091709", "카드번호": "515823297184780", "개인법인": "개인", "발급사": "하나카드", "매입사": "NHN KCP", "거래번호": "TX946812945", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "JTNet", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-11-08", "총결제금액": 6500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A34039158", "카드번호": "410546820457719", "개인법인": "개인", "발급사": "현대카드", "매입사": "KG이니시스", "거래번호": "TX336633719", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2026-01-05", "총결제금액": 42500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A41585546", "카드번호": "418735633162309", "개인법인": "개인", "발급사": "하나카드", "매입사": "KCP", "거래번호": "TX826829775", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-05-13", "총결제금액": 17200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A64265498", "카드번호": "379644996734137", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KICC", "거래번호": "TX852882107", "상품명": "케이크", "할부개월": 6, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-06-07", "총결제금액": 20900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A75250068", "카드번호": "512281404453230", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KG이니시스", "거래번호": "TX346885603", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-07-13", "총결제금액": 35800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A86500726", "카드번호": "518071266817754", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KICC", "거래번호": "TX959166755", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-10-30", "총결제금액": 29000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A58683937", "카드번호": "513921777967323", "개인법인": "법인", "발급사": "하나카드", "매입사": "JTNet", "거래번호": "TX439013248", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-08-10", "총결제금액": 23400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A73747791", "카드번호": "513532540948934", "개인법인": "개인", "발급사": "롯데카드", "매입사": "KCP", "거래번호": "TX542839009", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-02-29", "총결제금액": 37700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A93832717", "카드번호": "378705572125259", "개인법인": "법인", "발급사": "NH농협카드", "매입사": "KG이니시스", "거래번호": "TX479134231", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-08-16", "총결제금액": 30400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A24925405", "카드번호": "512896417174956", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KICC", "거래번호": "TX654592182", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2026-01-23", "총결제금액": 19900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A81045700", "카드번호": "415808001601240", "개인법인": "개인", "발급사": "삼성카드", "매입사": "토스페이먼츠", "거래번호": "TX675151857", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-07-09", "총결제금액": 4400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A31819185", "카드번호": "376644050529086", "개인법인": "개인", "발급사": "현대카드", "매입사": "다날", "거래번호": "TX110440194", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-03-03", "총결제금액": 8900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A62213778", "카드번호": "411011582334592", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "KICC", "거래번호": "TX852498189", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-11-17", "총결제금액": 16300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A53876400", "카드번호": "378096043467086", "개인법인": "개인", "발급사": "삼성카드", "매입사": "JTNet", "거래번호": "TX993543297", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-02-28", "총결제금액": 12100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A63389073", "카드번호": "515805028840098", "개인법인": "개인", "발급사": "롯데카드", "매입사": "NHN KCP", "거래번호": "TX382769582", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-02-21", "총결제금액": 32700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A35558733", "카드번호": "376180218892558", "개인법인": "개인", "발급사": "현대카드", "매입사": "NHN KCP", "거래번호": "TX366564581", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-08-21", "총결제금액": 16500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A74247457", "카드번호": "378371975904837", "개인법인": "개인", "발급사": "씨티카드", "매입사": "이니시스", "거래번호": "TX408474841", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-05-03", "총결제금액": 4900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A89067939", "카드번호": "373702943946606", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "KICC", "거래번호": "TX199868119", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-05-29", "총결제금액": 8500.0, "총취소금액": 8500.0, "취소일시": "2025-06-25 00:36:00", "승인번호": "A20154493", "카드번호": "417017673103321", "개인법인": "개인", "발급사": "롯데카드", "매입사": "나이스정보통신", "거래번호": "TX528348505", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-06-27", "총결제금액": 33500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A92825679", "카드번호": "414551055780477", "개인법인": "개인", "발급사": "삼성카드", "매입사": "스마트로", "거래번호": "TX823377624", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-06-10", "총결제금액": 25200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A82005415", "카드번호": "379951313404440", "개인법인": "개인", "발급사": "삼성카드", "매입사": "다날", "거래번호": "TX904005131", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-02-28", "총결제금액": 20600.0, "총취소금액": 5000.0, "취소일시": "2024-03-08 15:30:00", "승인번호": "A75465150", "카드번호": "519746410383844", "개인법인": "개인", "발급사": "신한카드", "매입사": "토스페이먼츠", "거래번호": "TX981622236", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-06-04", "총결제금액": 40300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A27275149", "카드번호": "379139239926452", "개인법인": "개인", "발급사": "씨티카드", "매입사": "이니시스", "거래번호": "TX467212061", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-03-23", "총결제금액": 43200.0, "총취소금액": 43200.0, "취소일시": "2024-04-06 10:11:00", "승인번호": "A45176902", "카드번호": "512739191707927", "개인법인": "개인", "발급사": "신한카드", "매입사": "스마트로", "거래번호": "TX181635326", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-07-09", "총결제금액": 19000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A89583757", "카드번호": "370876132143455", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "NHN KCP", "거래번호": "TX695445137", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-03-11", "총결제금액": 25300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A68557203", "카드번호": "375965738560763", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "KG이니시스", "거래번호": "TX291647610", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-09-01", "총결제금액": 34000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A86906611", "카드번호": "376566937102756", "개인법인": "개인", "발급사": "우리카드", "매입사": "KICC", "거래번호": "TX611697526", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "베이커리", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-03-10", "총결제금액": 29100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A79329732", "카드번호": "414375530149191", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "스마트로", "거래번호": "TX437018334", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-11-22", "총결제금액": 8900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A26927215", "카드번호": "513753074007031", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "토스페이먼츠", "거래번호": "TX479608458", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-08-28", "총결제금액": 22700.0, "총취소금액": 22700.0, "취소일시": "2024-09-27 01:16:00", "승인번호": "A47321124", "카드번호": "419755344761637", "개인법인": "개인", "발급사": "신한카드", "매입사": "KCP", "거래번호": "TX334683594", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-02-17", "총결제금액": 32500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A55843681", "카드번호": "414402277575311", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KCP", "거래번호": "TX716019237", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-05-02", "총결제금액": 12700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A93715012", "카드번호": "378565653868726", "개인법인": "법인", "발급사": "롯데카드", "매입사": "NHN KCP", "거래번호": "TX388917924", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "스마트로", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-08-06", "총결제금액": 16000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A37584297", "카드번호": "416321313554459", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KG이니시스", "거래번호": "TX296263306", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-09-09", "총결제금액": 5200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A58658617", "카드번호": "415413403018954", "개인법인": "개인", "발급사": "씨티카드", "매입사": "이니시스", "거래번호": "TX901179178", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-08-15", "총결제금액": 39200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A78802946", "카드번호": "374741572022757", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KG이니시스", "거래번호": "TX833480882", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-08-31", "총결제금액": 25300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A85056916", "카드번호": "515117838075918", "개인법인": "개인", "발급사": "현대카드", "매입사": "KCP", "거래번호": "TX304190795", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-02-10", "총결제금액": 3000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A36297533", "카드번호": "412943849728537", "개인법인": "개인", "발급사": "하나카드", "매입사": "KICC", "거래번호": "TX635796460", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-09-26", "총결제금액": 29600.0, "총취소금액": 8500.0, "취소일시": "2025-10-26 15:07:00", "승인번호": "A23874790", "카드번호": "374678855519259", "개인법인": "개인", "발급사": "우리카드", "매입사": "토스페이먼츠", "거래번호": "TX891468251", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-03-24", "총결제금액": 44200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A52117961", "카드번호": "379609799818278", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "JTNet", "거래번호": "TX314390318", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-03-05", "총결제금액": 30500.0, "총취소금액": 32400.0, "취소일시": "2025-03-31 02:25:00", "승인번호": "A41257157", "카드번호": "373166307747684", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "KICC", "거래번호": "TX352180476", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-11-04", "총결제금액": 38100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A61708177", "카드번호": "513077746305242", "개인법인": "개인", "발급사": "롯데카드", "매입사": "JTNet", "거래번호": "TX889660946", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-08-20", "총결제금액": 39800.0, "총취소금액": 39800.0, "취소일시": "2025-09-04 02:36:00", "승인번호": "A93932360", "카드번호": "513251878706809", "개인법인": "개인", "발급사": "현대카드", "매입사": "이니시스", "거래번호": "TX359906202", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-08-01", "총결제금액": 40900.0, "총취소금액": 40900.0, "취소일시": "2025-08-21 21:03:00", "승인번호": "A21835355", "카드번호": "414092616192623", "개인법인": "법인", "발급사": "NH농협카드", "매입사": "나이스정보통신", "거래번호": "TX384976854", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-06-19", "총결제금액": 40700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A94121929", "카드번호": "371336267041260", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KICC", "거래번호": "TX322026871", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-11-19", "총결제금액": 37300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A74759583", "카드번호": "373186420813238", "개인법인": "개인", "발급사": "씨티카드", "매입사": "NHN KCP", "거래번호": "TX346109712", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-09-24", "총결제금액": 13000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A32510327", "카드번호": "416605613279642", "개인법인": "개인", "발급사": "삼성카드", "매입사": "스마트로", "거래번호": "TX317718930", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-07-28", "총결제금액": 21600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A50158811", "카드번호": "411173472626729", "개인법인": "개인", "발급사": "우리카드", "매입사": "스마트로", "거래번호": "TX996510519", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-11-16", "총결제금액": 25000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A35228493", "카드번호": "418635572089414", "개인법인": "개인", "발급사": "하나카드", "매입사": "KG이니시스", "거래번호": "TX368108429", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2026-01-03", "총결제금액": 6500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A81934487", "카드번호": "370803338451490", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KICC", "거래번호": "TX998007554", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-11-17", "총결제금액": 37000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A35766039", "카드번호": "370200756547056", "개인법인": "개인", "발급사": "신한카드", "매입사": "NHN KCP", "거래번호": "TX764213363", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-09-01", "총결제금액": 19900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A40665654", "카드번호": "510099135766349", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "JTNet", "거래번호": "TX482281482", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-09-28", "총결제금액": 34900.0, "총취소금액": 34900.0, "취소일시": "2024-10-02 04:51:00", "승인번호": "A86890827", "카드번호": "410044637717719", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "NHN KCP", "거래번호": "TX267498965", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-02-09", "총결제금액": 19000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A59172995", "카드번호": "375823787183452", "개인법인": "개인", "발급사": "현대카드", "매입사": "스마트로", "거래번호": "TX936378830", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-05-14", "총결제금액": 36900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A88299645", "카드번호": "376450811786170", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KICC", "거래번호": "TX214556759", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-11-18", "총결제금액": 9300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A56698468", "카드번호": "412431985974347", "개인법인": "개인", "발급사": "현대카드", "매입사": "토스페이먼츠", "거래번호": "TX228718546", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-10-22", "총결제금액": 39800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A75766169", "카드번호": "518516025048873", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KICC", "거래번호": "TX184275390", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-11-03", "총결제금액": 18300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A84759996", "카드번호": "415025364547197", "개인법인": "개인", "발급사": "현대카드", "매입사": "KG이니시스", "거래번호": "TX825647741", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-04-13", "총결제금액": 28900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A83380266", "카드번호": "411905660373732", "개인법인": "개인", "발급사": "현대카드", "매입사": "KG이니시스", "거래번호": "TX812346179", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-11-19", "총결제금액": 18800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A52713008", "카드번호": "414991202848475", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "다날", "거래번호": "TX628994865", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-03-15", "총결제금액": 37100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A81308842", "카드번호": "371805492238773", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "나이스정보통신", "거래번호": "TX759091699", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-01-10", "총결제금액": 23900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A93989546", "카드번호": "512917114313744", "개인법인": "개인", "발급사": "현대카드", "매입사": "JTNet", "거래번호": "TX107112115", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-04-14", "총결제금액": 19700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A39413516", "카드번호": "410837628179302", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KG이니시스", "거래번호": "TX920600973", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "카페", "소분류": "베이커리", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-09-28", "총결제금액": 23600.0, "총취소금액": 23600.0, "취소일시": "2025-10-16 09:05:00", "승인번호": "A71484043", "카드번호": "410447248108918", "개인법인": "개인", "발급사": "하나카드", "매입사": "KG이니시스", "거래번호": "TX681403225", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-07-30", "총결제금액": 38600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A45583290", "카드번호": "516905909168088", "개인법인": "개인", "발급사": "신한카드", "매입사": "다날", "거래번호": "TX145379683", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-04-12", "총결제금액": 18100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A88214937", "카드번호": "410415830612128", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "스마트로", "거래번호": "TX617857180", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-03-16", "총결제금액": 31300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A38321839", "카드번호": "416664840346729", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "스마트로", "거래번호": "TX498569245", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-07-04", "총결제금액": 9500.0, "총취소금액": 9500.0, "취소일시": "2025-07-11 03:35:00", "승인번호": "A29369750", "카드번호": "377973549531328", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "NHN KCP", "거래번호": "TX766436631", "상품명": "샌드위치", "할부개월": 3, "할부구분": "부분할부", "카드구분": "체크", "승인VAN": "KICC", "중분류": "카페", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-08-06", "총결제금액": 12800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A57077298", "카드번호": "510957991628909", "개인법인": "개인", "발급사": "삼성카드", "매입사": "JTNet", "거래번호": "TX438676325", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-06-02", "총결제금액": 24500.0, "총취소금액": 42600.0, "취소일시": "2025-06-26 13:38:00", "승인번호": "A75692629", "카드번호": "415939912373573", "개인법인": "개인", "발급사": "롯데카드", "매입사": "KICC", "거래번호": "TX628646448", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-09-28", "총결제금액": 37000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A65617282", "카드번호": "375519843402250", "개인법인": "개인", "발급사": "하나카드", "매입사": "나이스정보통신", "거래번호": "TX716885481", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-05-15", "총결제금액": 22400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A88147397", "카드번호": "372179830597889", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "이니시스", "거래번호": "TX394992351", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-12-23", "총결제금액": 37600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A55859307", "카드번호": "517653397464375", "개인법인": "개인", "발급사": "신한카드", "매입사": "토스페이먼츠", "거래번호": "TX626998235", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-03-11", "총결제금액": 41300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A20344303", "카드번호": "377251361799399", "개인법인": "법인", "발급사": "KB국민카드", "매입사": "다날", "거래번호": "TX296357164", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-09-07", "총결제금액": 11900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A57962005", "카드번호": "411386614303369", "개인법인": "개인", "발급사": "씨티카드", "매입사": "나이스정보통신", "거래번호": "TX920620417", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-01-13", "총결제금액": 34500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A60071487", "카드번호": "376730263770441", "개인법인": "개인", "발급사": "하나카드", "매입사": "이니시스", "거래번호": "TX648825565", "상품명": "케이크", "할부개월": 3, "할부구분": "부분할부", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-10-18", "총결제금액": 32100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A98777447", "카드번호": "514351486610823", "개인법인": "개인", "발급사": "우리카드", "매입사": "토스페이먼츠", "거래번호": "TX400933997", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "JTNet", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-06-10", "총결제금액": 18400.0, "총취소금액": 18400.0, "취소일시": "2024-06-29 19:14:00", "승인번호": "A97835998", "카드번호": "410137580564091", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KG이니시스", "거래번호": "TX527219856", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-03-24", "총결제금액": 23700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A85718414", "카드번호": "511121677222058", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KICC", "거래번호": "TX338470307", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "나이스정보통신", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2025-07-10", "총결제금액": 31000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A39944139", "카드번호": "410008640269417", "개인법인": "개인", "발급사": "신한카드", "매입사": "JTNet", "거래번호": "TX905488247", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-12-21", "총결제금액": 3000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A79934576", "카드번호": "514605183424220", "개인법인": "개인", "발급사": "신한카드", "매입사": "KG이니시스", "거래번호": "TX719189534", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-11-05", "총결제금액": 18500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A92287061", "카드번호": "376035955884584", "개인법인": "개인", "발급사": "하나카드", "매입사": "NHN KCP", "거래번호": "TX237703046", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-09-18", "총결제금액": 17600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A85007200", "카드번호": "414097598661719", "개인법인": "개인", "발급사": "삼성카드", "매입사": "KCP", "거래번호": "TX158141154", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-10-31", "총결제금액": 13700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A66321751", "카드번호": "418149496829903", "개인법인": "개인", "발급사": "씨티카드", "매입사": "나이스정보통신", "거래번호": "TX664504128", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KICC", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-06-25", "총결제금액": 25000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A64619335", "카드번호": "515859075711559", "개인법인": "개인", "발급사": "롯데카드", "매입사": "KICC", "거래번호": "TX958209543", "상품명": "아메리카노", "할부개월": 3, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-01-09", "총결제금액": 43200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A94077101", "카드번호": "419512534346021", "개인법인": "개인", "발급사": "롯데카드", "매입사": "KCP", "거래번호": "TX554381628", "상품명": "원두", "할부개월": 3, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-11-14", "총결제금액": 32600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A92937948", "카드번호": "376438604233738", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "이니시스", "거래번호": "TX613592269", "상품명": "원두", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2025-07-21", "총결제금액": 34000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A70628276", "카드번호": "376923773760494", "개인법인": "개인", "발급사": "씨티카드", "매입사": "나이스정보통신", "거래번호": "TX680645164", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "스마트로", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-11-02", "총결제금액": 36500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A81115319", "카드번호": "517885135188018", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "다날", "거래번호": "TX134963873", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-11-10", "총결제금액": 19400.0, "총취소금액": 31400.0, "취소일시": "2025-12-04 16:24:00", "승인번호": "A63188224", "카드번호": "412497285610351", "개인법인": "개인", "발급사": "현대카드", "매입사": "NHN KCP", "거래번호": "TX639528648", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-04-16", "총결제금액": 26800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A45320492", "카드번호": "515318762315986", "개인법인": "개인", "발급사": "우리카드", "매입사": "KICC", "거래번호": "TX472898686", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "나이스정보통신", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-05-17", "총결제금액": 25600.0, "총취소금액": 7300.0, "취소일시": "2024-05-31 14:19:00", "승인번호": "A52051937", "카드번호": "372658964118269", "개인법인": "개인", "발급사": "우리카드", "매입사": "이니시스", "거래번호": "TX522750321", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-09-27", "총결제금액": 25600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A96745380", "카드번호": "379643324683156", "개인법인": "개인", "발급사": "하나카드", "매입사": "이니시스", "거래번호": "TX836950507", "상품명": "아메리카노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-04-28", "총결제금액": 37500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A71401477", "카드번호": "515526432326961", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "스마트로", "거래번호": "TX933120538", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-04-19", "총결제금액": 13900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A51348220", "카드번호": "377888666769243", "개인법인": "개인", "발급사": "삼성카드", "매입사": "토스페이먼츠", "거래번호": "TX287690458", "상품명": "텀블러", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "스마트로", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2026-01-30", "총결제금액": 29100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A75133300", "카드번호": "415983766493316", "개인법인": "개인", "발급사": "씨티카드", "매입사": "JTNet", "거래번호": "TX590910502", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-07-20", "총결제금액": 27200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A25858241", "카드번호": "371012871630373", "개인법인": "개인", "발급사": "롯데카드", "매입사": "이니시스", "거래번호": "TX229244346", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-06-08", "총결제금액": 43600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A62704903", "카드번호": "513541065641165", "개인법인": "개인", "발급사": "우리카드", "매입사": "NHN KCP", "거래번호": "TX849734394", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "베이커리", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-10-05", "총결제금액": 43700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A83481797", "카드번호": "510812459437746", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "KCP", "거래번호": "TX656418530", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-10-15", "총결제금액": 40600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A71167978", "카드번호": "413042751771444", "개인법인": "개인", "발급사": "씨티카드", "매입사": "KICC", "거래번호": "TX593997037", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-09-11", "총결제금액": 11600.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A71818612", "카드번호": "513013038166263", "개인법인": "개인", "발급사": "우리카드", "매입사": "KICC", "거래번호": "TX438927967", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-08-03", "총결제금액": 36700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A40415230", "카드번호": "411530094554619", "개인법인": "개인", "발급사": "하나카드", "매입사": "NHN KCP", "거래번호": "TX840034196", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2026-01-04", "총결제금액": 7300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A86481885", "카드번호": "513199427175136", "개인법인": "개인", "발급사": "하나카드", "매입사": "KG이니시스", "거래번호": "TX109039413", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "굿즈/상품", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-12-17", "총결제금액": 17500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A24968688", "카드번호": "413676501801412", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "스마트로", "거래번호": "TX112691606", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "굿즈/상품", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2024-07-27", "총결제금액": 29300.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A36944487", "카드번호": "371663662618171", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "NHN KCP", "거래번호": "TX823812653", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-12-04", "총결제금액": 36900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A87416376", "카드번호": "417467893415964", "개인법인": "개인", "발급사": "BC바로카드", "매입사": "KCP", "거래번호": "TX326293650", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "여의도 IFC점", "승인일자": "2025-10-11", "총결제금액": 35400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A99212676", "카드번호": "410698610571229", "개인법인": "개인", "발급사": "신한카드", "매입사": "나이스정보통신", "거래번호": "TX507407714", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-09-27", "총결제금액": 34700.0, "총취소금액": 31100.0, "취소일시": "2024-10-24 18:27:00", "승인번호": "A64559574", "카드번호": "512088836418801", "개인법인": "개인", "발급사": "씨티카드", "매입사": "다날", "거래번호": "TX723852830", "상품명": "머그컵", "할부개월": 6, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "다날", "중분류": "카페", "소분류": "베이커리", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-06-01", "총결제금액": 20100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A33470708", "카드번호": "371346808149238", "개인법인": "개인", "발급사": "현대카드", "매입사": "다날", "거래번호": "TX208177158", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KICC", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2025-05-15", "총결제금액": 7700.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A79096899", "카드번호": "516716091458613", "개인법인": "개인", "발급사": "NH농협카드", "매입사": "KCP", "거래번호": "TX449434459", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "다날", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-09-14", "총결제금액": 44900.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A33383077", "카드번호": "516887844840608", "개인법인": "개인", "발급사": "현대카드", "매입사": "토스페이먼츠", "거래번호": "TX488267537", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "이니시스", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "홍대입구점", "승인일자": "2024-02-22", "총결제금액": 41400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A90591959", "카드번호": "377559635706236", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "KG이니시스", "거래번호": "TX757965465", "상품명": "케이크", "할부개월": 6, "할부구분": "부분할부", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "간편결제"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-04-04", "총결제금액": 15000.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A81327848", "카드번호": "511886095441733", "개인법인": "개인", "발급사": "삼성카드", "매입사": "스마트로", "거래번호": "TX378851582", "상품명": "MD상품", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-10-11", "총결제금액": 37400.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A22059919", "카드번호": "510264248484146", "개인법인": "개인", "발급사": "씨티카드", "매입사": "토스페이먼츠", "거래번호": "TX300953401", "상품명": "케이크", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KCP", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2025-03-09", "총결제금액": 18800.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A39348212", "카드번호": "414058796856438", "개인법인": "개인", "발급사": "롯데카드", "매입사": "KCP", "거래번호": "TX689015467", "상품명": "머그컵", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "토스페이먼츠", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "영세가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-10-10", "총결제금액": 14500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A75026398", "카드번호": "418375734060367", "개인법인": "개인", "발급사": "KB국민카드", "매입사": "NHN KCP", "거래번호": "TX382232003", "상품명": "샌드위치", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "KG이니시스", "중분류": "카페", "소분류": "카페", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "판교테크노밸리점", "승인일자": "2024-02-15", "총결제금액": 44200.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A40718012", "카드번호": "375701177161934", "개인법인": "개인", "발급사": "현대카드", "매입사": "KG이니시스", "거래번호": "TX354626229", "상품명": "카페라떼", "할부개월": 0, "할부구분": "일시불", "카드구분": "체크", "승인VAN": "스마트로", "중분류": "카페", "소분류": "MD/기프트", "서비스구분": "일반"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "신촌점", "승인일자": "2024-01-04", "총결제금액": 13100.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A30043277", "카드번호": "417149857469145", "개인법인": "개인", "발급사": "현대카드", "매입사": "KG이니시스", "거래번호": "TX389274886", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "NHN KCP", "중분류": "카페", "소분류": "카페", "서비스구분": "중소가맹점"}, {"사업자등록번호": "1234567890", "상호명": "(주)스타벅스코리아", "가맹점명": "강남역점", "승인일자": "2024-12-07", "총결제금액": 10500.0, "총취소금액": 0.0, "취소일시": "", "승인번호": "A83013961", "카드번호": "415459796181663", "개인법인": "개인", "발급사": "현대카드", "매입사": "토스페이먼츠", "거래번호": "TX606103226", "상품명": "프라푸치노", "할부개월": 0, "할부구분": "일시불", "카드구분": "신용", "승인VAN": "KG이니시스", "중분류": "굿즈/상품", "소분류": "카페", "서비스구분": "영세가맹점"}];
+
+// ============================================================
+// GLOBAL STATE
+// ============================================================
+let analysisResult = null;
+let filteredTx = [];
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('sidebarDate').textContent = new Date().toLocaleDateString('ko-KR');
+  document.getElementById('topbarMeta').textContent = new Date().toLocaleString('ko-KR');
+  // Show mobile menu button on small screens
+  if (window.innerWidth <= 900) {
+    document.getElementById('mobileMenuBtn').style.display = 'flex';
+  }
+  // Auto run analysis with embedded data
+  runAnalysis();
+});
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.mobile-nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  const pageNames = {dashboard:'대시보드',transactions:'거래 내역',checklist:'AML 체크리스트',statistics:'통계 분석',report:'의심거래 보고서',upload:'데이터 업로드'};
+  document.getElementById('topbarTitle').textContent = pageNames[name] || name;
+  // Highlight nav
+  const navItems = document.querySelectorAll('.nav-item');
+  const mobileItems = document.querySelectorAll('.mobile-nav-item');
+  const idx = ['dashboard','transactions','checklist','statistics'].indexOf(name);
+  if(idx>=0){ navItems[idx+2].classList.add('active'); mobileItems[idx].classList.add('active'); }
+  else { navItems[6].classList.add('active'); mobileItems[4].classList.add('active'); }
+  closeSidebar();
+  // Render page-specific content
+  if(name === 'statistics' && analysisResult) renderStatistics();
+  if(name === 'checklist' && analysisResult) renderChecklist();
+  if(name === 'report' && analysisResult) renderReport();
+  if(name === 'transactions') renderTransactions();
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebarOverlay').classList.toggle('show');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebarOverlay').classList.remove('show');
+}
+
+// ============================================================
+// ANALYSIS ENGINE
+// ============================================================
+function runAnalysis(useUpload) {
+  const data = (useUpload && window._analysisData) ? window._analysisData : (window._analysisData || EMBEDDED_DATA);
+  const n = data.length;
+
+  // Basic stats
+  const amounts = data.map(r => r.총결제금액);
+  const cancelAmounts = data.map(r => r.총취소금액);
+  const totalPay = amounts.reduce((a,b) => a+b, 0);
+  const totalCancel = cancelAmounts.reduce((a,b) => a+b, 0);
+  const cancelRate = totalCancel / totalPay;
+
+  const mean = amounts.reduce((a,b)=>a+b,0)/n;
+  const std = Math.sqrt(amounts.map(x=>(x-mean)**2).reduce((a,b)=>a+b,0)/n);
+  const sorted = [...amounts].sort((a,b)=>a-b);
+  const q1 = sorted[Math.floor(n*0.25)], q3 = sorted[Math.floor(n*0.75)];
+
+  // Cancel rows
+  const cancelRows = data.filter(r => r.총취소금액 > 0);
+  // Abnormal cancel (취소>결제)
+  const abnormalCancel = data.filter(r => r.총취소금액 > r.총결제금액);
+  // Night cancel (22~06시)
+  const nightCancelRows = data.filter(r => {
+    if(!r.취소일시) return false;
+    const h = parseInt(r.취소일시.substring(11,13),10);
+    return h >= 22 || h < 6;
+  });
+  // Installment (6+months)
+  const longInstall = data.filter(r => r.할부개월 >= 6);
+  const installRate = longInstall.length / n;
+  // Corp card
+  const corpRows = data.filter(r => r.개인법인 === '법인');
+  const corpRate = corpRows.length / n;
+  // MD/Gift
+  const mdRows = data.filter(r => ['MD상품','기프트','상품권'].some(k => r.상품명.includes(k)));
+  // Issuer concentration
+  const issuerCounts = {};
+  data.forEach(r => issuerCounts[r.발급사] = (issuerCounts[r.발급사]||0)+1);
+  const topIssuer = Object.entries(issuerCounts).sort((a,b)=>b[1]-a[1])[0];
+  const topIssuerRate = topIssuer[1]/n;
+  // Small amount
+  const smallRows = data.filter(r => r.총결제금액 < 10000);
+  const smallRate = smallRows.length / n;
+  // Z-scores
+  const zScores = amounts.map(a => std > 0 ? (a-mean)/std : 0);
+  const highZ = zScores.filter(z => Math.abs(z) > 2).length;
+
+  // ---- 5 MODEL SCORING ----
+
+  // 1. Statistical (30%)
+  let statScore = 0;
+  const zMax = Math.max(...zScores.map(Math.abs));
+  if(zMax > 3) statScore += 30; else if(zMax > 2) statScore += 20;
+  if(cancelRate >= 0.30) statScore += 25; else if(cancelRate >= 0.15) statScore += 12;
+  if(abnormalCancel.length > 5) statScore += 25; else if(abnormalCancel.length > 0) statScore += 15;
+  statScore = Math.min(statScore, 100);
+
+  // 2. Rule-based (25%)
+  let ruleScore = 0;
+  if(mdRows.length / n >= 0.20) ruleScore += 20; else if(mdRows.length > 0) ruleScore += 10;
+  if(longInstall.length / n >= 0.40) ruleScore += 30; else if(longInstall.length / n >= 0.20) ruleScore += 15;
+  if(nightCancelRows.length > 5) ruleScore += 25; else if(nightCancelRows.length > 0) ruleScore += 12;
+  if(corpRate >= 0.60) ruleScore += 15; else if(corpRate >= 0.10) ruleScore += 6;
+  ruleScore = Math.min(ruleScore, 100);
+
+  // 3. Behavior (20%)
+  let behaviorScore = 0;
+  if(abnormalCancel.length > 0) behaviorScore += 25; // cancel > payment
+  if(smallRate >= 0.60) behaviorScore += 20; else if(smallRate >= 0.30) behaviorScore += 10;
+  const cancelRateAct = cancelRows.length / n;
+  if(cancelRateAct >= 0.30) behaviorScore += 20; else if(cancelRateAct >= 0.15) behaviorScore += 10;
+  if(nightCancelRows.length >= 5) behaviorScore += 15; else if(nightCancelRows.length > 0) behaviorScore += 8;
+  behaviorScore = Math.min(behaviorScore, 100);
+
+  // 4. Merchant-level (15%)
+  let merchantScore = 0;
+  if(topIssuerRate >= 0.70) merchantScore += 30; else if(topIssuerRate >= 0.50) merchantScore += 15;
+  if(corpRate >= 0.60) merchantScore += 25; else if(corpRate >= 0.10) merchantScore += 6;
+  if(cancelRate >= 0.30) merchantScore += 25; else if(cancelRate >= 0.15) merchantScore += 12;
+  if(installRate >= 0.40) merchantScore += 20; else if(installRate >= 0.10) merchantScore += 8;
+  merchantScore = Math.min(merchantScore, 100);
+
+  // 5. AI/Anomaly (10%)
+  let aiScore = 0;
+  const features = [
+    cancelRate / 0.5, // cancel rate normalized
+    abnormalCancel.length / 10,
+    nightCancelRows.length / 20,
+    smallRate / 0.6,
+    installRate / 0.4,
+    mdRows.length / (n * 0.3),
+  ];
+  const featureMean = features.reduce((a,b)=>a+b,0)/features.length;
+  aiScore = Math.min(Math.round(featureMean * 80 + (abnormalCancel.length > 5 ? 20 : 0)), 100);
+
+  // Final weighted score
+  const finalScore = Math.round(
+    statScore * 0.30 +
+    ruleScore * 0.25 +
+    behaviorScore * 0.20 +
+    merchantScore * 0.15 +
+    aiScore * 0.10
+  );
+
+  let grade, gradeColor;
+  if(finalScore >= 80) { grade = 'CRITICAL'; gradeColor = '#f85149'; }
+  else if(finalScore >= 60) { grade = 'HIGH'; gradeColor = '#db6d28'; }
+  else if(finalScore >= 40) { grade = 'MODERATE'; gradeColor = '#d29922'; }
+  else { grade = 'LOW'; gradeColor = '#3fb950'; }
+
+  // STR decision
+  const strRequired = finalScore >= 60 || cancelRate >= 0.30 || installRate >= 0.40;
+  const strReasons = [];
+  if(finalScore >= 60) strReasons.push('종합 위험점수 60점 이상 (' + finalScore + '점)');
+  if(cancelRate >= 0.30) strReasons.push('취소율 30% 이상 (' + (cancelRate*100).toFixed(1) + '%)');
+  if(installRate >= 0.40) strReasons.push('장기할부 비율 40% 이상');
+  if(abnormalCancel.length > 0) strReasons.push('취소금액 > 결제금액 이상거래 ' + abnormalCancel.length + '건');
+  if(nightCancelRows.length > 0) strReasons.push('야간 취소 ' + nightCancelRows.length + '건');
+
+  analysisResult = {
+    data, n, totalPay, totalCancel, cancelRate, cancelRows, abnormalCancel,
+    nightCancelRows, longInstall, installRate, corpRows, corpRate,
+    mdRows, issuerCounts, topIssuer, topIssuerRate,
+    smallRows, smallRate, mean, std, sorted, q1, q3, zScores, highZ,
+    statScore, ruleScore, behaviorScore, merchantScore, aiScore, finalScore,
+    grade, gradeColor, strRequired, strReasons
+  };
+  filteredTx = [...data];
+
+  renderDashboard();
+}
+
+// ============================================================
+// DASHBOARD
+// ============================================================
+function renderDashboard() {
+  const r = analysisResult;
+  if(!r) return;
+
+  // STR Banner
+  const banner = document.getElementById('strBanner');
+  banner.style.display = 'block';
+  if(r.strRequired) {
+    banner.innerHTML = `<div class="str-banner required">
+      <div class="str-banner-icon">🚨</div>
+      <div><div class="str-banner-title" style="color:#f85149;">의심거래 보고 필요 (STR 대상)</div>
+      <div class="str-banner-sub">${r.strReasons.join(' · ')}</div></div>
+    </div>`;
+  } else {
+    banner.innerHTML = `<div class="str-banner not-required">
+      <div class="str-banner-icon">✅</div>
+      <div><div class="str-banner-title" style="color:#3fb950;">의심거래 보고 불필요</div>
+      <div class="str-banner-sub">현재 분석 기준상 STR 보고 요건 미충족</div></div>
+    </div>`;
+  }
+
+  // KPI Grid
+  const kpiData = [
+    { label: '종합 위험점수', value: r.finalScore, sub: r.grade + ' 등급', color: r.gradeColor },
+    { label: '전체 취소율', value: (r.cancelRate*100).toFixed(1) + '%', sub: '취소 ' + r.cancelRows.length + '건 / 전체 ' + r.n + '건', color: r.cancelRate >= 0.30 ? '#f85149' : r.cancelRate >= 0.15 ? '#d29922' : '#3fb950' },
+    { label: '이상 취소 건수', value: r.abnormalCancel.length + '건', sub: '취소금액 > 결제금액', color: r.abnormalCancel.length > 0 ? '#f85149' : '#3fb950' },
+    { label: '야간 취소', value: r.nightCancelRows.length + '건', sub: '22:00~06:00시 취소', color: r.nightCancelRows.length > 3 ? '#db6d28' : '#8b949e' },
+    { label: '장기할부 비율', value: (r.installRate*100).toFixed(1) + '%', sub: r.longInstall.length + '건 (6개월↑)', color: r.installRate >= 0.40 ? '#f85149' : r.installRate > 0.05 ? '#d29922' : '#3fb950' },
+    { label: 'MD상품 거래', value: r.mdRows.length + '건', sub: '전체의 ' + (r.mdRows.length/r.n*100).toFixed(0) + '%', color: r.mdRows.length > 20 ? '#d29922' : '#8b949e' },
+  ];
+  const kpiGrid = document.getElementById('kpiGrid');
+  kpiGrid.innerHTML = kpiData.map(k => `
+    <div class="kpi-card" style="--accent-color:${k.color}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value" style="color:${k.color}">${k.value}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>`).join('');
+
+  // Gauge
+  drawGauge(r.finalScore, r.gradeColor);
+  document.getElementById('gaugeScore').textContent = r.finalScore;
+  document.getElementById('gaugeScore').style.color = r.gradeColor;
+  document.getElementById('gaugeGrade').textContent = r.grade;
+  document.getElementById('gaugeGrade').style.color = r.gradeColor;
+
+  // Model bars
+  const models = [
+    { label: '통계적 분석 (30%)', score: r.statScore, color: '#388bfd' },
+    { label: '규칙 기반 (25%)', score: r.ruleScore, color: '#bc8cff' },
+    { label: '행태 기반 (20%)', score: r.behaviorScore, color: '#db6d28' },
+    { label: '가맹점 수준 (15%)', score: r.merchantScore, color: '#3fb950' },
+    { label: 'AI 이상탐지 (10%)', score: r.aiScore, color: '#39d353' },
+  ];
+  const gradeLabel = s => s>=80?'CRITICAL':s>=60?'HIGH':s>=40?'MODERATE':'LOW';
+  document.getElementById('modelBars').innerHTML = models.map(m => `
+    <div class="model-bar-item">
+      <div class="model-bar-header">
+        <span>${m.label}</span>
+        <span style="color:${m.color}">${m.score}점 (${gradeLabel(m.score)})</span>
+      </div>
+      <div class="model-bar-track">
+        <div class="model-bar-fill" style="width:${m.score}%;background:${m.color}"></div>
+      </div>
+    </div>`).join('');
+
+  // Risk factors
+  const risks = [];
+  if(r.abnormalCancel.length > 0) risks.push({ icon:'🔴', text: `취소금액이 결제금액을 초과하는 이상 취소 ${r.abnormalCancel.length}건 탐지`, level:'critical' });
+  if(r.nightCancelRows.length > 0) risks.push({ icon:'🌙', text: `야간(22~06시) 취소 ${r.nightCancelRows.length}건 — 비정상적 취소 시간대`, level:'high' });
+  if(r.cancelRate >= 0.15) risks.push({ icon:'📉', text: `전체 취소율 ${(r.cancelRate*100).toFixed(1)}% — 업종 평균 초과`, level: r.cancelRate >= 0.30 ? 'critical' : 'medium' });
+  if(r.longInstall.length > 0) risks.push({ icon:'💳', text: `6개월 이상 장기할부 ${r.longInstall.length}건 (${(r.installRate*100).toFixed(1)}%)`, level:'medium' });
+  if(r.mdRows.length > 0) risks.push({ icon:'🛍️', text: `MD상품 거래 ${r.mdRows.length}건 — 환금성 상품 과다`, level:'medium' });
+  risks.push({ icon:'📊', text: `최다 발급사: ${r.topIssuer[0]} (${(r.topIssuerRate*100).toFixed(0)}%) — ${r.topIssuerRate >= 0.70 ? '집중도 HIGH' : '집중도 보통'}`, level: r.topIssuerRate >= 0.70 ? 'high' : 'low' });
+  const levelColor = { critical: '#f85149', high: '#db6d28', medium: '#d29922', low: '#8b949e' };
+  document.getElementById('riskFactors').innerHTML = risks.map(r =>
+    `<div class="finding-item">
+      <div class="anomaly-dot" style="background:${levelColor[r.level]}"></div>
+      <span style="color:${levelColor[r.level]};margin-right:4px;">${r.icon}</span>
+      <span>${r.text}</span>
+    </div>`).join('');
+
+  // Merchant summary
+  const branches = {};
+  r.data.forEach(d => branches[d.가맹점명] = (branches[d.가맹점명]||0)+1);
+  document.getElementById('merchantSummary').innerHTML = `
+    <div class="report-info-grid" style="margin-bottom:10px;">
+      <div class="report-info-label">사업자등록번호</div><div class="report-info-value">${r.data[0].사업자등록번호}</div>
+      <div class="report-info-label">상호명</div><div class="report-info-value">${r.data[0].상호명}</div>
+      <div class="report-info-label">분석 기간</div><div class="report-info-value">${r.data.map(d=>d.승인일자).sort()[0]} ~ ${r.data.map(d=>d.승인일자).sort().slice(-1)[0]}</div>
+      <div class="report-info-label">가맹점 수</div><div class="report-info-value">${Object.keys(branches).length}개</div>
+      <div class="report-info-label">총 결제액</div><div class="report-info-value">${r.totalPay.toLocaleString('ko-KR')}원</div>
+      <div class="report-info-label">총 취소액</div><div class="report-info-value" style="color:${r.cancelRate>=0.15?'#f85149':'var(--text)'}">${r.totalCancel.toLocaleString('ko-KR')}원</div>
+    </div>
+    <div style="font-size:11px;color:var(--text3);">가맹점별: ${Object.entries(branches).map(([k,v])=>`${k}(${v}건)`).join(' · ')}</div>`;
+}
+
+// Gauge draw
+function drawGauge(score, color) {
+  const canvas = document.getElementById('gaugeCanvas');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const cx = 100, cy = 95, r = 70;
+  ctx.clearRect(0, 0, 200, 120);
+  // track
+  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, 2*Math.PI);
+  ctx.lineWidth = 12; ctx.strokeStyle = '#30363d'; ctx.lineCap = 'round'; ctx.stroke();
+  // fill
+  const pct = Math.min(score/100, 1);
+  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, Math.PI + pct*Math.PI);
+  ctx.lineWidth = 12; ctx.strokeStyle = color; ctx.lineCap = 'round'; ctx.stroke();
+}
+
+// ============================================================
+// TRANSACTIONS
+// ============================================================
+function renderTransactions() {
+  if(!analysisResult) return;
+  const data = filteredTx.length > 0 ? filteredTx : analysisResult.data;
+  document.getElementById('txCount').textContent = data.length + '건';
+  const rows = data.map(r => {
+    const hasCancel = r.총취소금액 > 0;
+    const isAbnormal = r.총취소금액 > r.총결제금액;
+    const isNightCancel = r.취소일시 && (() => { const h = parseInt(r.취소일시.substring(11,13),10); return h>=22||h<6; })();
+    const isMD = ['MD상품','기프트','상품권'].some(k => r.상품명.includes(k));
+    const flags = [];
+    if(isAbnormal) flags.push('<span class="badge badge-critical">이상취소</span>');
+    if(isNightCancel) flags.push('<span class="badge badge-high">야간취소</span>');
+    if(isMD) flags.push('<span class="badge badge-medium">MD상품</span>');
+    if(r.할부개월 >= 6) flags.push('<span class="badge badge-medium">장기할부</span>');
+    if(!flags.length) flags.push('<span style="color:var(--text3);font-size:11px;">정상</span>');
+    return `<tr>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text3)">${r.거래번호}</td>
+      <td>${r.승인일자}</td>
+      <td style="font-size:11px;">${r.가맹점명}</td>
+      <td>${r.상품명}</td>
+      <td style="text-align:right;font-family:'IBM Plex Mono',monospace">${r.총결제금액.toLocaleString('ko-KR')}</td>
+      <td style="text-align:right;font-family:'IBM Plex Mono',monospace;${hasCancel?'color:#f85149;font-weight:600':'color:var(--text3)'}">${r.총취소금액>0?r.총취소금액.toLocaleString('ko-KR'):'-'}</td>
+      <td style="font-size:10px;color:var(--text3)">${r.취소일시||'-'}</td>
+      <td>${r.카드구분}</td>
+      <td style="${r.할부개월>=6?'color:#d29922;font-weight:600':''}">${r.할부개월>0?r.할부개월+'개월':'일시불'}</td>
+      <td style="font-size:11px;">${r.발급사}</td>
+      <td style="font-size:11px;">${r.개인법인}</td>
+      <td>${flags.join(' ')}</td>
+    </tr>`;
+  });
+  document.getElementById('txBody').innerHTML = rows.join('');
+}
+
+function filterTransactions() {
+  const filter = document.getElementById('txFilter').value;
+  const d = analysisResult.data;
+  switch(filter) {
+    case 'cancel': filteredTx = d.filter(r => r.총취소금액 > 0); break;
+    case 'install': filteredTx = d.filter(r => r.할부개월 > 0); break;
+    case 'abnormal': filteredTx = d.filter(r => r.총취소금액 > r.총결제금액); break;
+    case 'nightcancel': filteredTx = d.filter(r => {
+      if(!r.취소일시) return false;
+      const h = parseInt(r.취소일시.substring(11,13),10); return h>=22||h<6;
+    }); break;
+    case 'md': filteredTx = d.filter(r => ['MD상품','기프트','상품권'].some(k => r.상품명.includes(k))); break;
+    default: filteredTx = [...d];
+  }
+  renderTransactions();
+}
+
+// ============================================================
+// CHECKLIST
+// ============================================================
+function renderChecklist() {
+  const r = analysisResult;
+  if(!r) return;
+
+  const items = [
+    {
+      id: 'cancel30', label: '취소율 30% 이상', icon: '💸',
+      desc: '전체 결제 대비 취소율이 30%를 초과하는 경우 환불 사기 또는 매출 조작 의심',
+      check: r.cancelRate >= 0.30,
+      result: `실측 취소율: ${(r.cancelRate*100).toFixed(2)}% (취소 ${r.cancelRows.length}건 / 전체 ${r.n}건)`
+    },
+    {
+      id: 'abnormal', label: '취소금액 > 결제금액 이상 거래', icon: '🚨',
+      desc: '개별 건에서 취소금액이 원래 결제금액을 초과하는 비정상 거래 패턴',
+      check: r.abnormalCancel.length > 0,
+      result: `이상 거래 ${r.abnormalCancel.length}건 탐지 (${r.abnormalCancel.map(d => d.거래번호).join(', ')})`
+    },
+    {
+      id: 'install40', label: '6개월 이상 할부 비율 40% 초과', icon: '💳',
+      desc: '장기 할부 비율 과다 — 현금화 목적의 고가 상품 구매 후 취소 패턴 의심',
+      check: r.installRate >= 0.40,
+      result: `장기할부(6개월↑): ${r.longInstall.length}건 / 전체 ${r.n}건 = ${(r.installRate*100).toFixed(1)}%`
+    },
+    {
+      id: 'nightcancel', label: '야간·심야 취소 집중', icon: '🌙',
+      desc: '22:00~06:00 사이 취소 거래 집중 — 자동화된 가상 거래 의심',
+      check: r.nightCancelRows.length > 3,
+      result: `야간 취소 ${r.nightCancelRows.length}건 탐지`
+    },
+    {
+      id: 'md', label: 'MD상품·기프트 거래 집중', icon: '🛍️',
+      desc: '환금성 높은 MD상품·기프트카드 거래 비중 높음 — 자금세탁 수단 의심',
+      check: r.mdRows.length / r.n >= 0.15,
+      result: `MD상품 관련: ${r.mdRows.length}건 / 전체 ${r.n}건 = ${(r.mdRows.length/r.n*100).toFixed(1)}%`
+    },
+    {
+      id: 'issuer70', label: '특정 발급사 집중 (70% 초과)', icon: '🏦',
+      desc: '단일 발급사 집중도 70% 초과 — 특정 금융기관과 결탁 의심',
+      check: r.topIssuerRate >= 0.70,
+      result: `최다 발급사: ${r.topIssuer[0]} ${r.topIssuer[1]}건 (${(r.topIssuerRate*100).toFixed(1)}%)`
+    },
+    {
+      id: 'corp60', label: '법인카드 비율 60% 초과', icon: '🏢',
+      desc: '법인카드 사용 집중 — 기업 자금 유용 또는 비용 가공 의심',
+      check: r.corpRate >= 0.60,
+      result: `법인카드: ${r.corpRows.length}건 = ${(r.corpRate*100).toFixed(1)}%`
+    },
+    {
+      id: 'small60', label: '소액 분산 거래 (건당 1만원 미만 60% 이상)', icon: '🪙',
+      desc: '소액 분산 — 자금세탁 탐지 회피를 위한 구조화(Structuring) 의심',
+      check: r.smallRate >= 0.60,
+      result: `1만원 미만: ${r.smallRows.length}건 = ${(r.smallRate*100).toFixed(1)}%`
+    },
+    {
+      id: 'abnormalRate', label: '이상 취소 비율 과다 (전체 취소 中 50% 이상)', icon: '📉',
+      desc: '취소 거래 중 이상 취소(취소>결제)가 50% 이상인 경우 조직적 조작 의심',
+      check: r.cancelRows.length > 0 && r.abnormalCancel.length / r.cancelRows.length >= 0.30,
+      result: `이상취소 ${r.abnormalCancel.length}건 / 취소 총 ${r.cancelRows.length}건 = ${r.cancelRows.length>0?(r.abnormalCancel.length/r.cancelRows.length*100).toFixed(1):'0'}%`
+    },
+    {
+      id: 'partialCancel', label: '부분 취소 반복 패턴', icon: '🔄',
+      desc: '전액 취소가 아닌 부분 취소 반복 — 정산 조작 또는 환급 사기 의심',
+      check: (() => {
+        const partial = r.data.filter(d => d.총취소금액 > 0 && d.총취소금액 !== d.총결제금액);
+        return partial.length >= 5;
+      })(),
+      result: (() => {
+        const partial = r.data.filter(d => d.총취소금액 > 0 && d.총취소금액 !== d.총결제금액);
+        return `부분 취소: ${partial.length}건`;
+      })()
+    },
+  ];
+
+  const triggered = items.filter(i => i.check);
+  document.getElementById('checklistSummary').innerHTML = `
+    <div class="card" style="border-color:${triggered.length >= 3 ? 'rgba(248,81,73,.4)' : 'var(--border)'}">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div>
+          <div style="font-size:16px;font-weight:700;color:${triggered.length>=3?'#f85149':triggered.length>=1?'#d29922':'#3fb950'}">
+            ${triggered.length >= 3 ? '🚨 다수 의심 지표 탐지' : triggered.length >= 1 ? '⚠️ 일부 의심 지표 탐지' : '✅ 이상 없음'}
+          </div>
+          <div style="font-size:12px;color:var(--text2);margin-top:4px;">
+            10개 항목 중 <strong style="color:${triggered.length>=3?'#f85149':'inherit'}">${triggered.length}개</strong> 트리거 발생
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${triggered.map(i => `<span class="badge badge-str">⚡ ${i.label.split(' ')[0]}</span>`).join('')}
+        </div>
+      </div>
+    </div>`;
+
+  document.getElementById('checklistItems').innerHTML = items.map(item => `
+    <div class="checklist-item ${item.check ? 'triggered' : 'passed'}">
+      <div class="checklist-icon">${item.icon}</div>
+      <div class="checklist-content">
+        <div class="checklist-title" style="color:${item.check?'#f85149':'var(--text)'}">${item.label}</div>
+        <div class="checklist-desc">${item.desc}</div>
+        <div class="checklist-result ${item.check?'fail':'pass'}">
+          ${item.check ? '⚡ 탐지: ' : '✓ 정상: '} ${item.result}
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+// ============================================================
+// STATISTICS
+// ============================================================
+function renderStatistics() {
+  const r = analysisResult;
+  if(!r) return;
+
+  // ── 요약 지표 바 (8개 항목) ──
+  document.getElementById('statSummary').innerHTML = [
+    { label: '평균 결제금액', value: Math.round(r.mean).toLocaleString('ko-KR') + '원' },
+    { label: '표준편차', value: Math.round(r.std).toLocaleString('ko-KR') + '원' },
+    { label: 'Q1 / Q3', value: r.q1.toLocaleString('ko-KR') + ' / ' + r.q3.toLocaleString('ko-KR') },
+    { label: 'Z-Score 이상치', value: r.highZ + '건' },
+    { label: '이상취소 건수', value: r.abnormalCancel.length + '건' },
+    { label: '야간취소 건수', value: r.nightCancelRows.length + '건' },
+    { label: '발급사 집중도', value: (r.topIssuerRate*100).toFixed(1) + '%' },
+    { label: '법인카드 비율', value: (r.corpRate*100).toFixed(1) + '%' },
+  ].map(s => `<div class="stat-item"><div class="stat-item-label">${s.label}</div><div class="stat-item-value">${s.value}</div></div>`).join('');
+
+  // 모든 차트 렌더링
+  drawRadarChart();
+  drawDonutChart();
+  drawThresholdChart();
+  drawHistogram();
+  drawIssuerChart();
+  drawMonthChart();
+  drawHourChart();
+  drawProductChart();
+  drawBranchChart();
+  drawInstallChart();
+  drawCardTypeChart();
+  drawScatterChart();
+  drawCancelGapChart();
+  drawServiceChart();
+  drawAbnormalList();
+}
+
+// ============================================================
+// 레이더 차트 (5모델 위험도)
+// ============================================================
+function drawRadarChart() {
+  const canvas = document.getElementById('radarChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+  const labels = ['통계분석','규칙기반','행태분석','가맹점','AI이상'];
+  const scores = [r.statScore, r.ruleScore, r.behaviorScore, r.merchantScore, r.aiScore].map(s=>s/100);
+  const cx = W/2, cy = H/2 - 8, radius = Math.min(W,H)/2 - 30;
+  const n = labels.length;
+
+  // 배경 그리드 (5단계)
+  for(let g=1;g<=5;g++) {
+    ctx.beginPath();
+    for(let i=0;i<n;i++) {
+      const ang = (i/n)*Math.PI*2 - Math.PI/2;
+      const rr = radius*(g/5);
+      const x = cx + Math.cos(ang)*rr, y = cy + Math.sin(ang)*rr;
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = g===5 ? '#30363d88' : '#30363d44';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    if(g%2===0) {
+      ctx.fillStyle='#6e7681'; ctx.font='8px IBM Plex Mono'; ctx.textAlign='center';
+      ctx.fillText((g*20)+'', cx+4, cy - radius*(g/5)+3);
+    }
+  }
+
+  // 축선
+  for(let i=0;i<n;i++) {
+    const ang = (i/n)*Math.PI*2 - Math.PI/2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(ang)*radius, cy + Math.sin(ang)*radius);
+    ctx.strokeStyle='#30363d66'; ctx.lineWidth=0.8; ctx.stroke();
+  }
+
+  // 데이터 다각형
+  ctx.beginPath();
+  scores.forEach((s,i) => {
+    const ang = (i/n)*Math.PI*2 - Math.PI/2;
+    const x = cx + Math.cos(ang)*radius*s, y = cy + Math.sin(ang)*radius*s;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.closePath();
+  ctx.fillStyle='rgba(56,139,253,0.18)'; ctx.fill();
+  ctx.strokeStyle='#388bfd'; ctx.lineWidth=1.5; ctx.stroke();
+
+  // 꼭짓점 점
+  scores.forEach((s,i) => {
+    const ang = (i/n)*Math.PI*2 - Math.PI/2;
+    const x = cx + Math.cos(ang)*radius*s, y = cy + Math.sin(ang)*radius*s;
+    ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2);
+    ctx.fillStyle='#388bfd'; ctx.fill();
+  });
+
+  // 레이블
+  labels.forEach((lb,i) => {
+    const ang = (i/n)*Math.PI*2 - Math.PI/2;
+    const lx = cx + Math.cos(ang)*(radius+18), ly = cy + Math.sin(ang)*(radius+18);
+    ctx.fillStyle='#8b949e'; ctx.font='10px Noto Sans KR';
+    ctx.textAlign = lx > cx+2 ? 'left' : lx < cx-2 ? 'right' : 'center';
+    ctx.textBaseline = ly > cy+2 ? 'top' : ly < cy-2 ? 'bottom' : 'middle';
+    ctx.fillText(lb, lx, ly);
+    // 점수 표시
+    ctx.fillStyle='#e6edf3'; ctx.font='bold 9px IBM Plex Mono'; ctx.textBaseline='middle';
+    const ang2 = (i/n)*Math.PI*2 - Math.PI/2;
+    const sx = cx + Math.cos(ang2)*radius*scores[i], sy = cy + Math.sin(ang2)*radius*scores[i];
+    ctx.textAlign='center';
+    ctx.fillText([r.statScore,r.ruleScore,r.behaviorScore,r.merchantScore,r.aiScore][i], sx, sy-8);
+  });
+}
+
+// ============================================================
+// 도넛 차트 (취소 유형 분류)
+// ============================================================
+function drawDonutChart() {
+  const canvas = document.getElementById('donutChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+
+  const normalCancel = r.cancelRows.filter(d => d.총취소금액 <= d.총결제금액 && !(() => { const h=parseInt((d.취소일시||'').substring(11,13),10); return h>=22||h<6; })()).length;
+  const nightCancel = r.nightCancelRows.length;
+  const abnormal = r.abnormalCancel.length;
+  const noCancel = r.n - r.cancelRows.length;
+
+  const segments = [
+    { label: '정상취소', value: normalCancel, color: '#388bfd' },
+    { label: '야간취소', value: nightCancel, color: '#d29922' },
+    { label: '이상취소', value: abnormal, color: '#f85149' },
+    { label: '취소없음', value: noCancel, color: '#3fb950' },
+  ].filter(s=>s.value>0);
+
+  const total = segments.reduce((a,s)=>a+s.value,0);
+  const cx = W/2, cy = H/2;
+  const outerR = Math.min(W,H)/2 - 12;
+  const innerR = outerR * 0.55;
+  let startAng = -Math.PI/2;
+
+  segments.forEach(seg => {
+    const sweep = (seg.value/total)*Math.PI*2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(startAng)*outerR, cy + Math.sin(startAng)*outerR);
+    ctx.arc(cx, cy, outerR, startAng, startAng+sweep);
+    ctx.arc(cx, cy, innerR, startAng+sweep, startAng, true);
+    ctx.closePath();
+    ctx.fillStyle = seg.color + 'cc'; ctx.fill();
+    ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 1.5; ctx.stroke();
+    startAng += sweep;
+  });
+
+  // 중앙 텍스트
+  ctx.fillStyle='#e6edf3'; ctx.font='bold 14px IBM Plex Mono'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText((r.cancelRows.length/r.n*100).toFixed(1)+'%', cx, cy-6);
+  ctx.fillStyle='#8b949e'; ctx.font='9px Noto Sans KR';
+  ctx.fillText('취소율', cx, cy+8);
+
+  // 범례
+  const legend = document.getElementById('donutLegend');
+  if(legend) {
+    legend.innerHTML = segments.map(s =>
+      `<span style="margin-right:10px;"><span class="legend-dot" style="background:${s.color}"></span>${s.label} ${s.value}건</span>`
+    ).join('');
+    legend.style.textAlign = 'center';
+  }
+}
+
+// ============================================================
+// STR 임계값 비교 바 차트
+// ============================================================
+function drawThresholdChart() {
+  const wrap = document.getElementById('thresholdChart').parentElement;
+  const canvas = document.getElementById('thresholdChart');
+  const r = analysisResult;
+
+  // 캔버스 대신 HTML 렌더링 (더 직관적)
+  canvas.style.display = 'none';
+  const existDiv = wrap.querySelector('.threshold-bar-wrap');
+  if(existDiv) existDiv.remove();
+
+  const metrics = [
+    { label: '취소율', value: r.cancelRate*100, threshold: 30, unit:'%', color:'#f85149' },
+    { label: '장기할부', value: r.installRate*100, threshold: 40, unit:'%', color:'#db6d28' },
+    { label: '발급사집중', value: r.topIssuerRate*100, threshold: 70, unit:'%', color:'#bc8cff' },
+    { label: '법인비율', value: r.corpRate*100, threshold: 60, unit:'%', color:'#388bfd' },
+    { label: '소액비율', value: r.smallRate*100, threshold: 60, unit:'%', color:'#3fb950' },
+    { label: '이상취소', value: Math.min(r.abnormalCancel.length/r.n*100*3,100), threshold: 33, unit:'건비율', color:'#d29922' },
+  ];
+
+  const div = document.createElement('div');
+  div.className = 'threshold-bar-wrap';
+  div.style.cssText = 'padding:4px 2px;';
+  metrics.forEach(m => {
+    const pct = Math.min(m.value, 100);
+    const tpct = m.threshold;
+    const exceeded = m.value >= m.threshold;
+    div.innerHTML += `
+      <div class="threshold-bar-item">
+        <div class="threshold-bar-label">${m.label}</div>
+        <div class="threshold-bar-track">
+          <div class="threshold-bar-fill" style="width:${pct}%;background:${exceeded?m.color:m.color+'66'}"></div>
+          <div class="threshold-line-marker" style="left:${tpct}%;"></div>
+        </div>
+        <div class="threshold-bar-pct" style="color:${exceeded?m.color:'var(--text3)'}">
+          ${m.value.toFixed(1)}${m.unit==='%'?'%':''}
+          ${exceeded ? '<span style="font-size:9px;">⚠️</span>' : ''}
+        </div>
+      </div>`;
+  });
+  div.innerHTML += `<div style="font-size:10px;color:var(--text3);margin-top:6px;text-align:right;">
+    <span style="display:inline-block;width:8px;height:2px;background:#f85149;margin-right:3px;vertical-align:middle;"></span>빨간 선 = STR 기준선
+  </div>`;
+  wrap.appendChild(div);
+}
+
+// ============================================================
+// 가맹점(지점)별 취소 현황
+// ============================================================
+function drawBranchChart() {
+  const canvas = document.getElementById('branchChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+  const branchMap = {};
+  r.data.forEach(d => {
+    if(!branchMap[d.가맹점명]) branchMap[d.가맹점명] = { total:0, cancel:0, abnormal:0 };
+    branchMap[d.가맹점명].total++;
+    if(d.총취소금액>0) branchMap[d.가맹점명].cancel++;
+    if(d.총취소금액>d.총결제금액) branchMap[d.가맹점명].abnormal++;
+  });
+  const branches = Object.entries(branchMap).sort((a,b)=>b[1].total-a[1].total).slice(0,8);
+  const pad = {t:16,r:16,b:36,l:100};
+  const chartW = W - pad.l - pad.r, chartH = H - pad.t - pad.b;
+  const bh = chartH / branches.length * 0.7;
+  const gap = chartH / branches.length;
+  const maxTotal = Math.max(...branches.map(b=>b[1].total));
+
+  branches.forEach(([name, d], i) => {
+    const y = pad.t + i*gap + (gap-bh)/2;
+    const tw = (d.total/maxTotal)*chartW;
+    const cw = (d.cancel/maxTotal)*chartW;
+    const aw = (d.abnormal/maxTotal)*chartW;
+
+    // total bar bg
+    ctx.fillStyle='#388bfd1a'; ctx.fillRect(pad.l, y, tw, bh);
+    // cancel bar
+    if(d.cancel>0) { ctx.fillStyle='#f8514944'; ctx.fillRect(pad.l, y, cw, bh); }
+    // abnormal bar
+    if(d.abnormal>0) { ctx.fillStyle='#f85149cc'; ctx.fillRect(pad.l, y, aw, bh); }
+    // border
+    ctx.strokeStyle='#30363d'; ctx.lineWidth=0.5; ctx.strokeRect(pad.l, y, tw, bh);
+
+    ctx.fillStyle='#8b949e'; ctx.font='11px Noto Sans KR'; ctx.textAlign='right'; ctx.textBaseline='middle';
+    ctx.fillText(name.length>6?name.substring(0,6)+'..':name, pad.l-4, y+bh/2);
+    ctx.fillStyle='#e6edf3'; ctx.font='9px IBM Plex Mono'; ctx.textAlign='left'; ctx.textBaseline='middle';
+    ctx.fillText(`${d.total}건 (취소${d.cancel}${d.abnormal>0?'/이상'+d.abnormal:''}건)`, pad.l+tw+4, y+bh/2);
+  });
+
+  // 범례
+  ctx.fillStyle='#388bfd33'; ctx.fillRect(pad.l, H-pad.b+10, 10, 6);
+  ctx.fillStyle='#6e7681'; ctx.font='9px Noto Sans KR'; ctx.textAlign='left'; ctx.textBaseline='top';
+  ctx.fillText('전체', pad.l+12, H-pad.b+9);
+  ctx.fillStyle='#f8514944'; ctx.fillRect(pad.l+40, H-pad.b+10, 10, 6);
+  ctx.fillText('취소', pad.l+52, H-pad.b+9);
+  ctx.fillStyle='#f85149cc'; ctx.fillRect(pad.l+80, H-pad.b+10, 10, 6);
+  ctx.fillText('이상취소', pad.l+92, H-pad.b+9);
+}
+
+// ============================================================
+// 할부 개월수 분포 (가로 그룹 막대)
+// ============================================================
+function drawInstallChart() {
+  const canvas = document.getElementById('installChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+
+  const installMap = { '0(일시불)':0, '3개월':0, '6개월':0, '12개월':0, '기타':0 };
+  r.data.forEach(d => {
+    const m = d.할부개월;
+    if(m===0) installMap['0(일시불)']++;
+    else if(m===3) installMap['3개월']++;
+    else if(m===6) installMap['6개월']++;
+    else if(m===12) installMap['12개월']++;
+    else installMap['기타']++;
+  });
+
+  const keys = Object.keys(installMap);
+  const vals = Object.values(installMap);
+  const colors = ['#3fb95066','#388bfd88','#d2992266','#db6d2888','#f8514966'];
+  const pad = {t:16,r:20,b:36,l:60};
+  const bw = (W-pad.l-pad.r)/keys.length * 0.7;
+  const gap = (W-pad.l-pad.r)/keys.length;
+  const maxV = Math.max(...vals);
+
+  keys.forEach((k,i) => {
+    const v = vals[i];
+    const bh = (v/maxV)*(H-pad.t-pad.b);
+    const x = pad.l + i*gap + (gap-bw)/2;
+    const y = H-pad.b-bh;
+    ctx.fillStyle=colors[i]; ctx.fillRect(x,y,bw,bh);
+    ctx.strokeStyle=colors[i].substring(0,7); ctx.lineWidth=1; ctx.strokeRect(x,y,bw,bh);
+    ctx.fillStyle='#8b949e'; ctx.font='10px Noto Sans KR'; ctx.textAlign='center'; ctx.textBaseline='top';
+    ctx.fillText(k, x+bw/2, H-pad.b+6);
+    ctx.fillStyle='#e6edf3'; ctx.font='10px IBM Plex Mono'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+    if(v>0) ctx.fillText(v+'건', x+bw/2, y-2);
+  });
+
+  // STR 기준선 (40% = 전체의 40%)
+  const strLine = (r.n*0.4/maxV)*(H-pad.t-pad.b);
+  if(strLine < H-pad.t-pad.b) {
+    const sy = H-pad.b - (r.n*0.4/(maxV));
+    ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(pad.l, H-pad.b-strLine); ctx.lineTo(W-pad.r, H-pad.b-strLine);
+    ctx.strokeStyle='#f85149aa'; ctx.lineWidth=1; ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+
+// ============================================================
+// 카드 유형 분포 (그룹 세로 막대)
+// ============================================================
+function drawCardTypeChart() {
+  const canvas = document.getElementById('cardTypeChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+
+  // 카드구분 × 개인/법인 크로스탭
+  const matrix = { '신용개인':0,'신용법인':0,'체크개인':0,'체크법인':0 };
+  r.data.forEach(d => {
+    const k = (d.카드구분||'신용') + (d.개인법인==='법인'?'법인':'개인');
+    if(k in matrix) matrix[k]++;
+  });
+
+  const groups = [
+    { label:'신용(개인)', value:matrix['신용개인'], color:'#388bfd99' },
+    { label:'신용(법인)', value:matrix['신용법인'], color:'#388bfd' },
+    { label:'체크(개인)', value:matrix['체크개인'], color:'#3fb95088' },
+    { label:'체크(법인)', value:matrix['체크법인'], color:'#3fb950' },
+  ];
+
+  const pad = {t:16,r:20,b:42,l:30};
+  const bw = (W-pad.l-pad.r)/groups.length*0.65;
+  const gap = (W-pad.l-pad.r)/groups.length;
+  const maxV = Math.max(...groups.map(g=>g.value),1);
+
+  groups.forEach((g,i) => {
+    const bh = (g.value/maxV)*(H-pad.t-pad.b);
+    const x = pad.l + i*gap + (gap-bw)/2;
+    const y = H-pad.b-bh;
+    ctx.fillStyle=g.color; ctx.fillRect(x,y,bw,bh);
+    // % 라벨
+    ctx.fillStyle='#e6edf3'; ctx.font='bold 10px IBM Plex Mono'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+    const pct = (g.value/r.n*100).toFixed(0)+'%';
+    if(bh>14) ctx.fillText(pct, x+bw/2, y+bh-2);
+    else if(g.value>0) ctx.fillText(pct, x+bw/2, y-2);
+    ctx.fillStyle='#8b949e'; ctx.font='10px Noto Sans KR'; ctx.textAlign='center'; ctx.textBaseline='top';
+    ctx.fillText(g.label, x+bw/2, H-pad.b+5);
+    ctx.fillStyle='#6e7681'; ctx.font='9px IBM Plex Mono';
+    ctx.fillText(g.value+'건', x+bw/2, H-pad.b+18);
+  });
+}
+
+// ============================================================
+// 산점도: 결제금액 vs 취소금액
+// ============================================================
+function drawScatterChart() {
+  const canvas = document.getElementById('scatterChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+
+  const pad = {t:16,r:16,b:36,l:56};
+  const maxPay = Math.max(...r.data.map(d=>d.총결제금액)) * 1.05;
+  const maxCan = Math.max(...r.data.map(d=>d.총취소금액)) * 1.1;
+
+  const toX = v => pad.l + (v/maxPay)*(W-pad.l-pad.r);
+  const toY = v => H-pad.b - (v/maxCan)*(H-pad.t-pad.b);
+
+  // 45도 기준선 (취소=결제)
+  ctx.setLineDash([4,4]);
+  ctx.beginPath(); ctx.moveTo(toX(0), toY(0));
+  const diagMax = Math.min(maxPay, maxCan);
+  ctx.lineTo(toX(diagMax), toY(diagMax));
+  ctx.strokeStyle='#f8514966'; ctx.lineWidth=1; ctx.stroke(); ctx.setLineDash([]);
+
+  // 점 그리기
+  r.data.forEach(d => {
+    if(d.총취소금액 === 0 && d.총결제금액 > 0) return;
+    if(d.총취소금액 === 0) return;
+    const x = toX(d.총결제금액), y = toY(d.총취소금액);
+    const isAbn = d.총취소금액 > d.총결제금액;
+    const isNight = d.취소일시 && (() => { const h=parseInt(d.취소일시.substring(11,13),10); return h>=22||h<6; })();
+    ctx.beginPath(); ctx.arc(x, y, isAbn?4.5:3, 0, Math.PI*2);
+    ctx.fillStyle = isAbn ? '#f85149cc' : isNight ? '#d29922aa' : '#388bfd77';
+    ctx.fill();
+  });
+
+  // 축
+  ctx.strokeStyle='#30363d'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, H-pad.b); ctx.lineTo(W-pad.r, H-pad.b); ctx.stroke();
+
+  // 축 라벨
+  ctx.fillStyle='#6e7681'; ctx.font='9px IBM Plex Mono'; ctx.textAlign='center';
+  [0, 0.25, 0.5, 0.75, 1].forEach(t => {
+    const v = maxPay*t;
+    ctx.fillText((v/10000).toFixed(0)+'만', toX(v), H-pad.b+12);
+  });
+  ctx.textAlign='right'; ctx.textBaseline='middle';
+  [0.25, 0.5, 0.75, 1].forEach(t => {
+    const v = maxCan*t;
+    ctx.fillText((v/10000).toFixed(0)+'만', pad.l-3, toY(v));
+  });
+  ctx.fillStyle='#8b949e'; ctx.font='9px Noto Sans KR';
+  ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillText('결제금액 →', W/2, H-2);
+}
+
+// ============================================================
+// 취소 경과일 분포 (승인→취소 gap)
+// ============================================================
+function drawCancelGapChart() {
+  const canvas = document.getElementById('cancelGapChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+
+  // 경과일 계산
+  const gaps = [];
+  r.cancelRows.forEach(d => {
+    if(!d.취소일시) return;
+    try {
+      const a = new Date(d.승인일자.substring(0,10));
+      const b = new Date(d.취소일시.substring(0,10));
+      const diff = Math.round((b-a)/(86400000));
+      if(diff >= 0) gaps.push(diff);
+    } catch(e) {}
+  });
+
+  const bins = [
+    { label:'당일', min:0, max:0 },
+    { label:'1~3일', min:1, max:3 },
+    { label:'4~7일', min:4, max:7 },
+    { label:'8~14일', min:8, max:14 },
+    { label:'15~30일', min:15, max:30 },
+    { label:'31일+', min:31, max:9999 },
+  ];
+  bins.forEach(b => { b.count = gaps.filter(g=>g>=b.min&&g<=b.max).length; });
+
+  const pad = {t:16,r:16,b:36,l:20};
+  const bw = (W-pad.l-pad.r)/bins.length * 0.7;
+  const gap2 = (W-pad.l-pad.r)/bins.length;
+  const maxV = Math.max(...bins.map(b=>b.count), 1);
+
+  bins.forEach((b,i) => {
+    const bh = (b.count/maxV)*(H-pad.t-pad.b);
+    const x = pad.l + i*gap2 + (gap2-bw)/2;
+    const y = H-pad.b-bh;
+    const col = i===0 ? '#f85149' : i<2 ? '#db6d28' : i<4 ? '#d29922' : '#388bfd';
+    ctx.fillStyle=col+'88'; ctx.fillRect(x,y,bw,bh);
+    ctx.strokeStyle=col; ctx.lineWidth=1; ctx.strokeRect(x,y,bw,bh);
+    ctx.fillStyle='#8b949e'; ctx.font='9px Noto Sans KR'; ctx.textAlign='center'; ctx.textBaseline='top';
+    ctx.fillText(b.label, x+bw/2, H-pad.b+5);
+    if(b.count>0) {
+      ctx.fillStyle='#e6edf3'; ctx.font='9px IBM Plex Mono'; ctx.textBaseline='bottom';
+      ctx.fillText(b.count, x+bw/2, y-1);
+    }
+  });
+
+  // x축 설명
+  ctx.fillStyle='#6e7681'; ctx.font='9px Noto Sans KR'; ctx.textAlign='right'; ctx.textBaseline='bottom';
+  ctx.fillText('당일취소 집중 → 의심도↑', W-pad.r, pad.t);
+}
+
+// ============================================================
+// 서비스 구분 분포
+// ============================================================
+function drawServiceChart() {
+  const canvas = document.getElementById('serviceChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const r = analysisResult;
+
+  const svcMap = {};
+  r.data.forEach(d => { const k = d.서비스구분||'일반'; svcMap[k]=(svcMap[k]||0)+1; });
+  const svcs = Object.entries(svcMap).sort((a,b)=>b[1]-a[1]);
+  const colors = ['#388bfd','#3fb950','#d29922','#db6d28','#bc8cff','#f85149'];
+
+  // 파이 차트
+  const cx = W/2, cy = H/2 + 8, radius = Math.min(W,H)/2 - 28;
+  const total = svcs.reduce((a,s)=>a+s[1],0);
+  let startAng = -Math.PI/2;
+
+  svcs.forEach(([name,cnt],i) => {
+    const sweep = (cnt/total)*Math.PI*2;
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx, cy, radius, startAng, startAng+sweep);
+    ctx.closePath();
+    ctx.fillStyle = colors[i%colors.length]+'bb'; ctx.fill();
+    ctx.strokeStyle = '#0d1117'; ctx.lineWidth=1.5; ctx.stroke();
+
+    // 라벨 (큰 조각만)
+    if(cnt/total > 0.08) {
+      const midAng = startAng + sweep/2;
+      const lx = cx + Math.cos(midAng)*radius*0.65;
+      const ly = cy + Math.sin(midAng)*radius*0.65;
+      ctx.fillStyle='#fff'; ctx.font='bold 9px Noto Sans KR'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText((cnt/total*100).toFixed(0)+'%', lx, ly);
+    }
+    startAng += sweep;
+  });
+
+  // 범례 (상단)
+  svcs.forEach(([name,cnt],i) => {
+    const col = Math.floor(i/3), row = i%3;
+    const lx = 8 + col*(W/2-8), ly = 6 + row*13;
+    ctx.fillStyle=colors[i%colors.length]; ctx.fillRect(lx,ly,8,8);
+    ctx.fillStyle='#8b949e'; ctx.font='9px Noto Sans KR'; ctx.textAlign='left'; ctx.textBaseline='top';
+    ctx.fillText(name+' '+cnt+'건', lx+10, ly);
+  });
+}
+
+function drawHistogram() {
+  const canvas = document.getElementById('histChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const amounts = analysisResult.data.map(r => r.총결제금액);
+  const bins = [0,5000,10000,15000,20000,25000,30000,35000,40000,45000,50000];
+  const counts = new Array(bins.length-1).fill(0);
+  amounts.forEach(a => {
+    for(let i=0;i<bins.length-1;i++) { if(a>=bins[i]&&a<bins[i+1]){ counts[i]++; break; } }
+  });
+  const W=canvas.width, H=canvas.height, pad={t:20,r:20,b:40,l:50};
+  ctx.clearRect(0,0,W,H);
+  const max = Math.max(...counts);
+  const bw = (W-pad.l-pad.r)/counts.length;
+  counts.forEach((c,i) => {
+    const bh = (c/max)*(H-pad.t-pad.b);
+    const x = pad.l + i*bw, y = H-pad.b-bh;
+    ctx.fillStyle = '#388bfd55'; ctx.strokeStyle = '#388bfd';
+    ctx.fillRect(x+2,y,bw-4,bh); ctx.strokeRect(x+2,y,bw-4,bh);
+    ctx.fillStyle='#8b949e'; ctx.font='10px IBM Plex Mono';
+    ctx.textAlign='center'; ctx.fillText(c,x+bw/2,y-4);
+  });
+  // x-axis labels
+  ctx.fillStyle='#6e7681'; ctx.font='9px IBM Plex Mono'; ctx.textAlign='center';
+  bins.forEach((b,i) => {
+    if(i<bins.length-1) ctx.fillText((b/1000)+'k', pad.l+i*bw+bw/2, H-pad.b+14);
+  });
+  ctx.fillStyle='#8b949e'; ctx.font='10px Noto Sans KR'; ctx.textAlign='left';
+  ctx.fillText('단위: 원', pad.l, 14);
+}
+
+function drawIssuerChart() {
+  const canvas = document.getElementById('issuerChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const issuers = Object.entries(analysisResult.issuerCounts).sort((a,b)=>b[1]-a[1]);
+  const W=canvas.width, H=canvas.height, pad={t:20,r:20,b:40,l:100};
+  ctx.clearRect(0,0,W,H);
+  const max = issuers[0][1];
+  const colors=['#388bfd','#3fb950','#bc8cff','#d29922','#db6d28','#f85149','#39d353','#79c0ff','#56d364','#ffa657'];
+  const bh = (H-pad.t-pad.b)/issuers.length * 0.7;
+  const gap = (H-pad.t-pad.b)/issuers.length;
+  issuers.forEach(([name,cnt],i) => {
+    const bw = (cnt/max)*(W-pad.l-pad.r);
+    const y = pad.t + i*gap + (gap-bh)/2;
+    ctx.fillStyle = colors[i%colors.length]+'88'; ctx.strokeStyle = colors[i%colors.length];
+    ctx.fillRect(pad.l,y,bw,bh); ctx.strokeRect(pad.l,y,bw,bh);
+    ctx.fillStyle='#8b949e'; ctx.font='11px Noto Sans KR'; ctx.textAlign='right';
+    ctx.fillText(name, pad.l-4, y+bh/2+4);
+    ctx.fillStyle='#e6edf3'; ctx.font='10px IBM Plex Mono'; ctx.textAlign='left';
+    ctx.fillText(cnt+'건', pad.l+bw+4, y+bh/2+4);
+  });
+}
+
+function drawMonthChart() {
+  const canvas = document.getElementById('monthChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const monthly = {};
+  analysisResult.data.forEach(r => {
+    const m = r.승인일자.substring(0,7);
+    if(!monthly[m]) monthly[m] = {total:0,cancel:0};
+    monthly[m].total++;
+    if(r.총취소금액>0) monthly[m].cancel++;
+  });
+  const months = Object.keys(monthly).sort();
+  const W=canvas.width, H=canvas.height, pad={t:20,r:20,b:40,l:40};
+  ctx.clearRect(0,0,W,H);
+  const max = Math.max(...months.map(m=>monthly[m].total));
+  const bw = (W-pad.l-pad.r)/months.length;
+  months.forEach((m,i) => {
+    const { total, cancel } = monthly[m];
+    const x = pad.l + i*bw;
+    // total bar
+    const th = (total/max)*(H-pad.t-pad.b);
+    ctx.fillStyle='#388bfd33'; ctx.fillRect(x+2,H-pad.b-th,bw-4,th);
+    // cancel bar
+    const ch = (cancel/max)*(H-pad.t-pad.b);
+    ctx.fillStyle='#f8514966'; ctx.fillRect(x+2,H-pad.b-ch,bw-4,ch);
+    // label
+    if(i%3===0) {
+      ctx.fillStyle='#6e7681'; ctx.font='8px IBM Plex Mono'; ctx.textAlign='center';
+      ctx.fillText(m.substring(2), x+bw/2, H-pad.b+12);
+    }
+  });
+  // Legend
+  ctx.fillStyle='#388bfd'; ctx.fillRect(W-80,8,10,8);
+  ctx.fillStyle='#8b949e'; ctx.font='9px Noto Sans KR'; ctx.fillText('승인',W-66,16);
+  ctx.fillStyle='#f85149'; ctx.fillRect(W-40,8,10,8);
+  ctx.fillStyle='#8b949e'; ctx.fillText('취소',W-26,16);
+}
+
+function drawHourChart() {
+  const canvas = document.getElementById('hourChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const hourCounts = new Array(24).fill(0);
+  analysisResult.data.forEach(r => {
+    if(r.취소일시) {
+      const h = parseInt(r.취소일시.substring(11,13),10);
+      if(!isNaN(h)) hourCounts[h]++;
+    }
+  });
+  const W=canvas.width, H=canvas.height, pad={t:20,r:20,b:30,l:30};
+  ctx.clearRect(0,0,W,H);
+  const max = Math.max(...hourCounts,1);
+  const bw = (W-pad.l-pad.r)/24;
+  hourCounts.forEach((cnt,h) => {
+    const isNight = h>=22||h<6;
+    const bh = (cnt/max)*(H-pad.t-pad.b);
+    ctx.fillStyle = isNight ? '#f8514999' : '#388bfd55';
+    ctx.fillRect(pad.l+h*bw+1,H-pad.b-bh,bw-2,bh);
+    if(cnt>0) {
+      ctx.fillStyle='#e6edf3'; ctx.font='9px IBM Plex Mono'; ctx.textAlign='center';
+      ctx.fillText(cnt, pad.l+h*bw+bw/2, H-pad.b-bh-3);
+    }
+    if(h%6===0) {
+      ctx.fillStyle='#6e7681'; ctx.font='8px IBM Plex Mono'; ctx.textAlign='center';
+      ctx.fillText(h+'시', pad.l+h*bw+bw/2, H-pad.b+12);
+    }
+  });
+}
+
+function drawProductChart() {
+  const canvas = document.getElementById('productChart'); if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const products = {};
+  analysisResult.data.forEach(r => {
+    if(!products[r.상품명]) products[r.상품명] = {total:0,cancel:0};
+    products[r.상품명].total++;
+    if(r.총취소금액>0) products[r.상품명].cancel++;
+  });
+  const sorted = Object.entries(products).sort((a,b)=>b[1].total-a[1].total).slice(0,8);
+  const W=canvas.width, H=canvas.height, pad={t:20,r:20,b:40,l:80};
+  ctx.clearRect(0,0,W,H);
+  const maxT = Math.max(...sorted.map(s=>s[1].total));
+  const bh = (H-pad.t-pad.b)/sorted.length*0.65;
+  const gap = (H-pad.t-pad.b)/sorted.length;
+  sorted.forEach(([name,{total,cancel}],i) => {
+    const tw = (total/maxT)*(W-pad.l-pad.r);
+    const cw = (cancel/maxT)*(W-pad.l-pad.r);
+    const y = pad.t + i*gap + (gap-bh)/2;
+    ctx.fillStyle='#388bfd33'; ctx.fillRect(pad.l,y,tw,bh);
+    if(cancel>0) { ctx.fillStyle='#f8514966'; ctx.fillRect(pad.l,y,cw,bh); }
+    ctx.fillStyle='#8b949e'; ctx.font='11px Noto Sans KR'; ctx.textAlign='right';
+    ctx.fillText(name, pad.l-4, y+bh/2+4);
+    ctx.fillStyle='#e6edf3'; ctx.font='10px IBM Plex Mono'; ctx.textAlign='left';
+    ctx.fillText(total+'건' + (cancel>0?` (취소${cancel})`:''), pad.l+tw+4, y+bh/2+4);
+  });
+}
+
+function drawAbnormalList() {
+  const el = document.getElementById('abnormalList'); if(!el) return;
+  const r = analysisResult;
+  if(r.abnormalCancel.length === 0) {
+    el.innerHTML = '<div style="text-align:center;color:var(--text3);padding:24px;font-size:12px;">이상 취소 없음</div>';
+    return;
+  }
+  el.innerHTML = r.abnormalCancel.map(d => {
+    const ratio = (d.총취소금액/d.총결제금액*100).toFixed(0);
+    const isNight = d.취소일시 && (() => { const h = parseInt(d.취소일시.substring(11,13),10); return h>=22||h<6; })();
+    return `<div style="padding:8px;border-bottom:1px solid var(--border);font-size:11px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text3)">${d.거래번호}</span>
+        <span class="badge badge-critical">취소율 ${ratio}%</span>
+      </div>
+      <div style="margin-top:4px;color:var(--text2);">
+        결제 <strong>${d.총결제금액.toLocaleString()}원</strong> → 취소 <strong style="color:#f85149">${d.총취소금액.toLocaleString()}원</strong>
+        ${isNight ? '<span class="badge badge-high" style="margin-left:6px;">야간</span>' : ''}
+      </div>
+      <div style="color:var(--text3);margin-top:2px;">${d.가맹점명} / ${d.상품명} / ${d.취소일시||'-'}</div>
+    </div>`;
+  }).join('');
+}
+
+// ============================================================
+// REPORT
+// ============================================================
+function renderReport() {
+  const r = analysisResult;
+  if(!r) return;
+  const now = new Date().toLocaleString('ko-KR');
+  const triggered = [
+    r.abnormalCancel.length > 0 && `취소금액이 결제금액을 초과하는 이상 취소 ${r.abnormalCancel.length}건 (${r.abnormalCancel.map(d=>d.거래번호).slice(0,3).join(', ')}${r.abnormalCancel.length>3?'…':''})`,
+    r.nightCancelRows.length > 0 && `야간(22:00~06:00) 취소 ${r.nightCancelRows.length}건`,
+    r.cancelRate >= 0.15 && `취소율 ${(r.cancelRate*100).toFixed(2)}%로 과다`,
+    r.longInstall.length > 0 && `6개월 이상 장기할부 ${r.longInstall.length}건`,
+    r.mdRows.length > 0 && `MD상품·환금성 상품 ${r.mdRows.length}건`,
+  ].filter(Boolean);
+
+  document.getElementById('reportContent').innerHTML = `
+    <div class="card" style="margin-bottom:16px;padding:20px;">
+      <div style="text-align:center;border-bottom:2px solid var(--border);padding-bottom:16px;margin-bottom:16px;">
+        <div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;">자금세탁방지법 제4조에 따른</div>
+        <div style="font-size:20px;font-weight:700;margin:4px 0;">가맹점 의심거래 분석 보고서</div>
+        <div style="font-size:11px;color:var(--text3);">작성일시: ${now} | 분석 대상: ${r.data[0].상호명}</div>
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title"><div class="report-section-num">1</div>사건 개요</div>
+        <div class="report-text">
+          ${r.data[0].상호명} (사업자등록번호: ${r.data[0].사업자등록번호})에 대한 카드매출 거래 데이터 ${r.n}건을 분석한 결과,
+          종합 위험점수 <strong style="color:${r.gradeColor}">${r.finalScore}점 (${r.grade})</strong>으로 산출되었으며,
+          ${r.strRequired ? '의심거래 보고(STR) 필요 기준에 해당합니다.' : '현재 기준상 STR 보고 요건은 미충족합니다.'}
+          ${r.strReasons.length > 0 ? '주요 판단 근거: ' + r.strReasons.join('; ') + '.' : ''}
+        </div>
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title"><div class="report-section-num">2</div>가맹점 정보</div>
+        <div class="report-info-grid">
+          <div class="report-info-label">사업자등록번호</div><div class="report-info-value">${r.data[0].사업자등록번호}</div>
+          <div class="report-info-label">상호명</div><div class="report-info-value">${r.data[0].상호명}</div>
+          <div class="report-info-label">분석 기간</div><div class="report-info-value">${r.data.map(d=>d.승인일자).sort()[0]} ~ ${r.data.map(d=>d.승인일자).sort().slice(-1)[0]}</div>
+          <div class="report-info-label">총 분석 건수</div><div class="report-info-value">${r.n}건</div>
+          <div class="report-info-label">가맹점 지점 수</div><div class="report-info-value">${[...new Set(r.data.map(d=>d.가맹점명))].length}개점</div>
+          <div class="report-info-label">분석 지점</div><div class="report-info-value">${[...new Set(r.data.map(d=>d.가맹점명))].join(', ')}</div>
+        </div>
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title"><div class="report-section-num">3</div>거래 패턴 분석</div>
+        <div class="report-info-grid" style="margin-bottom:12px;">
+          <div class="report-info-label">총 결제금액</div><div class="report-info-value">${r.totalPay.toLocaleString('ko-KR')}원</div>
+          <div class="report-info-label">총 취소금액</div><div class="report-info-value" style="color:${r.cancelRate>=0.15?'#f85149':'inherit'}">${r.totalCancel.toLocaleString('ko-KR')}원</div>
+          <div class="report-info-label">전체 취소율</div><div class="report-info-value" style="color:${r.cancelRate>=0.15?'#f85149':'inherit'}">${(r.cancelRate*100).toFixed(2)}%</div>
+          <div class="report-info-label">취소 건수</div><div class="report-info-value">${r.cancelRows.length}건 (전체의 ${(r.cancelRows.length/r.n*100).toFixed(1)}%)</div>
+          <div class="report-info-label">이상 취소</div><div class="report-info-value" style="color:#f85149">${r.abnormalCancel.length}건 (취소금액 > 결제금액)</div>
+          <div class="report-info-label">야간 취소</div><div class="report-info-value">${r.nightCancelRows.length}건 (22:00~06:00)</div>
+          <div class="report-info-label">장기할부</div><div class="report-info-value">${r.longInstall.length}건 (6개월 이상, ${(r.installRate*100).toFixed(1)}%)</div>
+          <div class="report-info-label">MD상품</div><div class="report-info-value">${r.mdRows.length}건 (${(r.mdRows.length/r.n*100).toFixed(1)}%)</div>
+        </div>
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title"><div class="report-section-num">4</div>통계적 분석</div>
+        <div class="report-text">
+          결제금액 평균은 ${Math.round(r.mean).toLocaleString('ko-KR')}원, 표준편차 ${Math.round(r.std).toLocaleString('ko-KR')}원으로 산출되었습니다.
+          IQR 분석 결과 Q1=${r.q1.toLocaleString('ko-KR')}원, Q3=${r.q3.toLocaleString('ko-KR')}원이며,
+          Z-Score |Z|>2 이상치 ${r.highZ}건이 탐지되었습니다.
+          통계 모델 위험점수 <strong style="color:${r.statScore>=60?'#f85149':r.statScore>=40?'#d29922':'#3fb950'}">${r.statScore}점</strong>으로 평가됩니다.
+        </div>
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title"><div class="report-section-num">5</div>주요 의심거래 탐지 내역</div>
+        ${triggered.map(t => `<div class="finding-item"><div class="finding-dot" style="background:#f85149"></div><span style="color:#f85149">⚡</span> ${t}</div>`).join('')}
+        ${triggered.length === 0 ? '<div class="finding-item" style="color:var(--text3);">탐지된 이상 거래 없음</div>' : ''}
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title"><div class="report-section-num">6</div>모델별 위험 점수</div>
+        <div class="report-info-grid">
+          <div class="report-info-label">통계적 분석 (30%)</div><div class="report-info-value" style="color:${r.statScore>=60?'#f85149':r.statScore>=40?'#d29922':'#3fb950'}">${r.statScore}점</div>
+          <div class="report-info-label">규칙 기반 (25%)</div><div class="report-info-value" style="color:${r.ruleScore>=60?'#f85149':r.ruleScore>=40?'#d29922':'#3fb950'}">${r.ruleScore}점</div>
+          <div class="report-info-label">행태 기반 (20%)</div><div class="report-info-value" style="color:${r.behaviorScore>=60?'#f85149':r.behaviorScore>=40?'#d29922':'#3fb950'}">${r.behaviorScore}점</div>
+          <div class="report-info-label">가맹점 수준 (15%)</div><div class="report-info-value" style="color:${r.merchantScore>=60?'#f85149':r.merchantScore>=40?'#d29922':'#3fb950'}">${r.merchantScore}점</div>
+          <div class="report-info-label">AI 이상탐지 (10%)</div><div class="report-info-value" style="color:${r.aiScore>=60?'#f85149':r.aiScore>=40?'#d29922':'#3fb950'}">${r.aiScore}점</div>
+          <div class="report-info-label" style="font-weight:700;">종합 위험점수</div><div class="report-info-value" style="color:${r.gradeColor};font-weight:700;font-size:16px;">${r.finalScore}점 (${r.grade})</div>
+        </div>
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title"><div class="report-section-num">7</div>STR 보고 여부 판단</div>
+        <div style="padding:16px;border-radius:8px;border:2px solid ${r.strRequired?'rgba(248,81,73,.5)':'rgba(63,185,80,.5)'};background:${r.strRequired?'rgba(248,81,73,.05)':'rgba(63,185,80,.05)'};">
+          <div style="font-size:18px;font-weight:700;color:${r.strRequired?'#f85149':'#3fb950'};margin-bottom:8px;">
+            ${r.strRequired ? '🚨 의심거래 보고 필요 (STR 보고 권고)' : '✅ 의심거래 보고 불필요'}
+          </div>
+          <div class="report-text">
+            ${r.strRequired
+              ? `자금세탁방지법 제4조 및 시행령 제8조에 따라 금융정보분석원(FIU)에 의심거래보고서(STR)를 제출할 것을 권고합니다.<br>
+                 판단 근거: ${r.strReasons.join(' / ')}<br>
+                 보고 기한: 의심거래 인지일로부터 영업일 기준 3일 이내`
+              : '현재 분석 기준(종합점수 60점 미만, 취소율 30% 미만, 장기할부 40% 미만)상 STR 보고 요건에 해당하지 않습니다. 단, 추가 거래 모니터링을 권고합니다.'
+            }
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;">
+        본 보고서는 자동화된 분석 시스템에 의해 생성되었습니다. 최종 판단은 담당 AML 담당자의 검토를 거쳐야 합니다.<br>
+        작성일시: ${now} | 분석 데이터: ${r.n}건
+      </div>
+    </div>`;
+}
+
+function copyReport() {
+  const text = document.getElementById('reportContent').innerText;
+  navigator.clipboard.writeText(text).then(() => alert('보고서 내용이 복사되었습니다.'));
+}
+
+// ============================================================
+// EXPORT
+// ============================================================
+// ============================================================
+// 양식 다운로드
+// ============================================================
+function downloadTemplate() {
+  const headers = ['사업자등록번호','상호명','가맹점명','승인일자','총결제금액',
+    '총취소금액','취소일시','승인번호','카드번호','개인법인',
+    '발급사','매입사','거래번호','상품명','할부개월',
+    '할부구분','카드구분','승인VAN','중분류','소분류','서비스구분'];
+  const descs = ['10자리 숫자','상호명','지점명','YYYY-MM-DD','원(숫자)',
+    '원(숫자, 없으면 0)','YYYY-MM-DD HH:MM:SS (없으면 빈칸)','승인번호','카드번호(마스킹가능)','개인 또는 법인',
+    '카드사명','매입사명','거래고유번호','상품/서비스명','0=일시불 숫자=할부개월수',
+    '일시불/부분할부/무이자','신용 또는 체크','VAN사명','업종중분류','업종소분류','영세/중소/일반/간편결제'];
+  const sample = ['1234567890','(주)스타벅스코리아','강남역점','2024-11-20','500000',
+    '150000','2024-11-21 10:00:00','A12345678','****-****-****-9999','법인',
+    '신한카드','KCP','TX100000001','상품권(5만원권)','12',
+    '무이자','신용','KICC','식음료기타','커피전문점','일반'];
+  const ws = XLSX.utils.aoa_to_sheet([headers, descs, sample]);
+  ws['!cols'] = headers.map(() => ({ wch: 22 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '카드매출STR양식');
+  XLSX.writeFile(wb, '가맹점_카드매출_STR_표준양식_v1.0.xlsx');
+  const n = document.createElement('div');
+  n.textContent = '✅ 양식 다운로드 완료!';
+  n.style.cssText = 'position:fixed;top:20px;right:20px;background:#3fb950;color:#fff;padding:10px 18px;border-radius:6px;font-size:13px;font-weight:600;z-index:9999;';
+  document.body.appendChild(n);
+  setTimeout(() => n.remove(), 2500);
+}
+
+// ============================================================
+// 파일 업로드 처리
+// ============================================================
+function handleDragOver(e) {
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.add('dragover');
+}
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if(file) processUploadedFile(file);
+}
+function handleFileSelect(e) {
+  const file = e.target.files[0];
+  if(file) processUploadedFile(file);
+}
+function processUploadedFile(file) {
+  const status = document.getElementById('uploadStatus');
+  const setStatus = (msg, ok) => {
+    status.style.display = 'block';
+    status.style.background = ok ? 'rgba(63,185,80,.1)' : 'rgba(248,81,73,.1)';
+    status.style.color = ok ? '#3fb950' : '#f85149';
+    status.style.border = '1px solid ' + (ok ? 'rgba(63,185,80,.3)' : 'rgba(248,81,73,.3)');
+    status.innerHTML = msg;
+  };
+  if(!file.name.match(/\.xlsx?$/i)) {
+    setStatus('❌ .xlsx 또는 .xls 파일만 업로드 가능합니다.', false); return;
+  }
+  setStatus('⏳ 파일 읽는 중...', true);
+  const reader = new FileReader();
+  reader.onload = function(e2) {
+    try {
+      const wb = XLSX.read(e2.target.result, { type:'binary' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, { defval:'' });
+      if(!raw || raw.length === 0) throw new Error('데이터가 없습니다.');
+      // 설명행 자동 제거 (총결제금액이 숫자가 아닌 경우)
+      let dataRows = raw;
+      if(raw.length > 1 && isNaN(Number(raw[0]['총결제금액']))) dataRows = raw.slice(1);
+      const parsed = dataRows.map((r, i) => ({
+        사업자등록번호: String(r['사업자등록번호']||''),
+        상호명: String(r['상호명']||''),
+        가맹점명: String(r['가맹점명']||''),
+        승인일자: String(r['승인일자']||''),
+        총결제금액: Number(r['총결제금액']||0),
+        총취소금액: Number(r['총취소금액']||0),
+        취소일시: String(r['취소일시']||''),
+        승인번호: String(r['승인번호']||''),
+        카드번호: String(r['카드번호']||''),
+        개인법인: String(r['개인법인']||r['개인/법인']||'개인'),
+        발급사: String(r['발급사']||''),
+        매입사: String(r['매입사']||''),
+        거래번호: String(r['거래번호']||'TX'+String(i+1).padStart(6,'0')),
+        상품명: String(r['상품명']||''),
+        할부개월: Number(r['할부개월']||0),
+        할부구분: String(r['할부구분']||'일시불'),
+        카드구분: String(r['카드구분']||'신용'),
+        승인VAN: String(r['승인VAN']||''),
+        중분류: String(r['중분류']||''),
+        소분류: String(r['소분류']||''),
+        서비스구분: String(r['서비스구분']||'일반'),
+      }));
+      window._analysisData = parsed;
+      setStatus(`✅ <strong>${file.name}</strong> 로드 완료 — <strong>${parsed.length}건</strong> 인식됨.
+        <div style="margin-top:10px;">
+          <button class="btn btn-primary" onclick="runAnalysis(true);showPage('dashboard');" style="width:100%;justify-content:center;">
+            🚀 업로드 데이터로 분석 시작
+          </button>
+        </div>`, true);
+    } catch(err) {
+      setStatus('❌ 파일 읽기 실패: ' + err.message, false);
+    }
+  };
+  reader.onerror = () => setStatus('❌ 파일을 읽을 수 없습니다.', false);
+  reader.readAsBinaryString(file);
+}
+
+function exportExcel() {
+  if(!analysisResult) return;
+  const rows = analysisResult.data.map(r => ({
+    '사업자등록번호': r.사업자등록번호,
+    '상호명': r.상호명,
+    '가맹점명': r.가맹점명,
+    '승인일자': r.승인일자,
+    '총결제금액': r.총결제금액,
+    '총취소금액': r.총취소금액,
+    '취소일시': r.취소일시,
+    '승인번호': r.승인번호,
+    '카드번호': r.카드번호,
+    '개인/법인': r.개인법인,
+    '발급사': r.발급사,
+    '매입사': r.매입사,
+    '거래번호': r.거래번호,
+    '상품명': r.상품명,
+    '할부개월': r.할부개월,
+    '할부구분': r.할부구분,
+    '카드구분': r.카드구분,
+    '승인VAN': r.승인VAN,
+    '중분류': r.중분류,
+    '소분류': r.소분류,
+    '서비스구분': r.서비스구분,
+    '이상취소여부': r.총취소금액 > r.총결제금액 ? 'Y' : r.총취소금액 > 0 ? '취소있음' : '',
+    '야간취소여부': r.취소일시 ? (() => { const h=parseInt(r.취소일시.substring(11,13),10); return h>=22||h<6?'Y':''; })() : '',
+    'MD상품여부': ['MD상품','기프트','상품권'].some(k=>r.상품명.includes(k)) ? 'Y' : '',
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '분석결과');
+  XLSX.writeFile(wb, '가맹점_STR분석결과.xlsx');
+}
+
+// Mobile media query fix
+window.addEventListener('resize', () => {
+  const btn = document.getElementById('mobileMenuBtn');
+  if(btn) btn.style.display = window.innerWidth <= 900 ? 'flex' : 'none';
+});
+</script>
+</body>
+</html>
